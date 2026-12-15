@@ -1,0 +1,102 @@
+import { relations } from "drizzle-orm";
+import {
+  boolean,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { RichDoc } from "@/lib/rich-text/types";
+import { user } from "./auth-schema";
+
+export * from "./auth-schema";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
+
+export const questionType = pgEnum("question_type", ["multipla_escolha", "discursiva"]);
+export const difficulty = pgEnum("difficulty", ["facil", "media", "dificil"]);
+
+export const question = pgTable(
+  "question",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: questionType("type").notNull(),
+    /** Enunciado no formato JSON do editor (Tiptap/ProseMirror). */
+    statement: jsonb("statement").$type<RichDoc>().notNull(),
+    /** Texto puro do enunciado, usado na busca. */
+    statementText: text("statement_text").notNull().default(""),
+    subject: text("subject"),
+    topic: text("topic"),
+    difficulty: difficulty("difficulty"),
+    gradeLevel: text("grade_level"),
+    source: text("source"),
+    year: smallint("year"),
+    tags: text("tags").array().notNull().default([]),
+    bnccSkills: text("bncc_skills").array().notNull().default([]),
+    /** Discursiva: resposta esperada (opcional), visível só para o professor. */
+    expectedAnswer: jsonb("expected_answer").$type<RichDoc>(),
+    /** Discursiva: linhas reservadas para a resposta na prova. */
+    answerLines: smallint("answer_lines"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    index("question_owner_idx").on(t.ownerId, t.updatedAt),
+    index("question_owner_subject_idx").on(t.ownerId, t.subject),
+  ],
+);
+
+export const alternative = pgTable(
+  "alternative",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => question.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    content: jsonb("content").$type<RichDoc>().notNull(),
+    isCorrect: boolean("is_correct").notNull().default(false),
+  },
+  (t) => [index("alternative_question_idx").on(t.questionId, t.position)],
+);
+
+/** Imagens enviadas pelo professor. Ficam no próprio Postgres por simplicidade. */
+export const image = pgTable(
+  "image",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    mimeType: text("mime_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("image_owner_idx").on(t.ownerId)],
+);
+
+export const questionRelations = relations(question, ({ many, one }) => ({
+  alternatives: many(alternative),
+  owner: one(user, { fields: [question.ownerId], references: [user.id] }),
+}));
+
+export const alternativeRelations = relations(alternative, ({ one }) => ({
+  question: one(question, { fields: [alternative.questionId], references: [question.id] }),
+}));
