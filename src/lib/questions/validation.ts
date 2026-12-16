@@ -49,7 +49,7 @@ export const questionInputSchema = z.object({
   tags: list(20, 40),
   bnccSkills: list(20, 12).transform((arr) => [...new Set(arr.map((s) => s.toUpperCase().replace(/\s+/g, "")))]),
   alternatives: z
-    .array(z.object({ content: z.unknown(), isCorrect: z.boolean() }))
+    .array(z.object({ content: z.unknown(), isCorrect: z.boolean(), fixedPosition: z.boolean().optional().default(false) }))
     .max(MAX_ALTERNATIVES)
     .default([]),
   expectedAnswer: z.unknown().optional(),
@@ -70,7 +70,7 @@ export type CleanQuestion = {
   year: number | null;
   tags: string[];
   bnccSkills: string[];
-  alternatives: { content: RichDoc; isCorrect: boolean }[];
+  alternatives: { content: RichDoc; isCorrect: boolean; fixedPosition: boolean }[];
   expectedAnswer: RichDoc | null;
   answerLines: number | null;
 };
@@ -100,7 +100,11 @@ export function validateQuestion(raw: unknown): { ok: true; data: CleanQuestion 
   let answerLines: number | null = null;
 
   if (v.type === "multipla_escolha") {
-    alternatives = v.alternatives.map((a) => ({ content: sanitizeDoc(a.content), isCorrect: a.isCorrect }));
+    alternatives = v.alternatives.map((a) => ({
+      content: sanitizeDoc(a.content),
+      isCorrect: a.isCorrect,
+      fixedPosition: a.fixedPosition,
+    }));
     if (alternatives.length < MIN_ALTERNATIVES) errors.alternatives = `Use pelo menos ${MIN_ALTERNATIVES} alternativas.`;
     alternatives.forEach((a, i) => {
       if (isDocEmpty(a.content)) errors[`alternatives.${i}`] = "Preencha esta alternativa.";

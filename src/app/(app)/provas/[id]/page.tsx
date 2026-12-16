@@ -1,0 +1,205 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { DeleteExamButton, ReshuffleButton } from "@/components/exams/ExamActions";
+import { AddButton, MoveRemoveButtons } from "@/components/exams/ExamQuestionControls";
+import { ExamSettingsForm } from "@/components/exams/ExamSettingsForm";
+import { QuestionMeta } from "@/components/questions/QuestionMeta";
+import { examVersions, getExam } from "@/lib/exams/data";
+import { QUESTION_TYPES } from "@/lib/questions/constants";
+import { getFacets, listQuestions } from "@/lib/questions/data";
+import { RichContent } from "@/lib/rich-text/render";
+import { requireUser } from "@/lib/session";
+
+export const metadata: Metadata = { title: "Prova" };
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+const selectCls = "rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
+
+export default async function ProvaPage({ params, searchParams }: PageProps<"/provas/[id]">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const sp = await searchParams;
+  const e = await getExam(user.id, id);
+  if (!e) notFound();
+
+  const filters = {
+    q: one(sp.q),
+    type: one(sp.tipo),
+    subject: one(sp.disciplina),
+    topic: one(sp.assunto),
+    page: Number(one(sp.pagina)) || 1,
+  };
+  const [bank, facets] = await Promise.all([listQuestions(user.id, filters), getFacets(user.id)]);
+  const inExam = new Set(e.questions.map((q) => q.id));
+  const available = bank.rows.filter((q) => !inExam.has(q.id));
+  const versions = e.questions.length ? examVersions(e) : [];
+  const hasMc = e.questions.some((q) => q.type === "multipla_escolha");
+
+  const pageHref = (p: number) => {
+    const ps = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) if (one(v) && k !== "pagina") ps.set(k, one(v));
+    if (p > 1) ps.set("pagina", String(p));
+    const s = ps.toString();
+    return `/provas/${e.id}${s ? `?${s}` : ""}#adicionar`;
+  };
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <Link href="/provas" className="text-sm text-slate-600 hover:underline">← Provas</Link>
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold">{e.title}</h1>
+          <DeleteExamButton examId={e.id} />
+        </div>
+      </div>
+
+      <section className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
+        <span className="mr-2 text-sm font-semibold text-indigo-900">Gerar arquivos</span>
+        {e.questions.length === 0 ? (
+          <span className="text-sm text-indigo-900">Adicione questões para gerar a prova.</span>
+        ) : (
+          <>
+            <a href={`/api/provas/${e.id}/pdf`} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
+              Baixar PDF da prova ({e.versionCount === 1 ? "1 versão" : `${e.versionCount} versões`})
+            </a>
+            <a href={`/api/provas/${e.id}/pdf?tipo=gabarito`} className="rounded-md border border-indigo-300 bg-white px-3 py-1.5 text-sm text-indigo-800 hover:bg-indigo-100">
+              Baixar gabarito
+            </a>
+            <Link href={`/imprimir/provas/${e.id}`} target="_blank" className="rounded-md px-3 py-1.5 text-sm text-indigo-800 hover:bg-indigo-100">
+              Pré-visualizar
+            </Link>
+            {(e.shuffleQuestions || e.shuffleAlternatives) && <ReshuffleButton examId={e.id} />}
+            <span className="basis-full text-xs text-indigo-900/70">
+              O PDF é montado na hora e pode levar alguns segundos (mais com muitas versões).
+            </span>
+          </>
+        )}
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">
+          Questões da prova <span className="text-sm font-normal text-slate-500">({e.questions.length})</span>
+        </h2>
+        {e.questions.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+            Nenhuma questão ainda. Adicione abaixo, a partir do seu banco.
+          </p>
+        ) : (
+          <ol className="space-y-2">
+            {e.questions.map((q, i) => (
+              <li key={q.id} className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                <span className="mt-0.5 w-6 shrink-0 text-right font-semibold text-slate-500">{i + 1}.</span>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1"><QuestionMeta q={q} /></div>
+                  <div className="max-h-24 overflow-hidden text-sm">
+                    <RichContent doc={q.statement} />
+                  </div>
+                </div>
+                <MoveRemoveButtons examId={e.id} questionId={q.id} isFirst={i === 0} isLast={i === e.questions.length - 1} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      {versions.length > 0 && hasMc && (
+        <section>
+          <h2 className="mb-1 text-lg font-semibold">Gabarito por versão</h2>
+          <p className="mb-3 text-sm text-slate-500">Só as questões de múltipla escolha. As discursivas aparecem com um traço.</p>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="text-sm">
+              <thead>
+                <tr className="bg-slate-50">
+                  <th className="px-3 py-2 text-left font-medium text-slate-600">Versão</th>
+                  {versions[0].items.map((it) => (
+                    <th key={it.number} className="px-2 py-2 text-center font-medium text-slate-600">{it.number}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {versions.map((v) => (
+                  <tr key={v.label} className="border-t border-slate-100">
+                    <td className="px-3 py-1.5 font-semibold">{v.label}</td>
+                    {v.items.map((it) => (
+                      <td key={it.number} className="px-2 py-1.5 text-center font-mono">{it.correctLetter ?? "–"}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <section id="adicionar">
+        <h2 className="mb-3 text-lg font-semibold">Adicionar questões do banco</h2>
+        <form method="get" action={`/provas/${e.id}#adicionar`} className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
+          <input name="q" defaultValue={filters.q} placeholder="Buscar…" className="min-w-48 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
+          <select name="tipo" defaultValue={filters.type} className={selectCls} aria-label="Tipo">
+            <option value="">Todos os tipos</option>
+            {Object.entries(QUESTION_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select name="disciplina" defaultValue={filters.subject} className={selectCls} aria-label="Disciplina">
+            <option value="">Todas as disciplinas</option>
+            {facets.subjects.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select name="assunto" defaultValue={filters.topic} className={selectCls} aria-label="Assunto">
+            <option value="">Todos os assuntos</option>
+            {facets.topics.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <button type="submit" className="rounded-md bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-700">Filtrar</button>
+        </form>
+        {available.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+            {bank.total === 0 ? "Nenhuma questão encontrada no banco com esses filtros." : "Todas as questões desta página já estão na prova."}
+          </p>
+        ) : (
+          <>
+            <div className="mb-2 flex justify-end">
+              <AddButton examId={e.id} questionIds={available.map((q) => q.id)} label={`Adicionar as ${available.length} desta página`} />
+            </div>
+            <ul className="space-y-2">
+              {available.map((q) => (
+                <li key={q.id} className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1"><QuestionMeta q={q} /></div>
+                    <div className="max-h-24 overflow-hidden text-sm"><RichContent doc={q.statement} /></div>
+                  </div>
+                  <AddButton examId={e.id} questionIds={[q.id]} label="Adicionar" />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {bank.pages > 1 && (
+          <nav className="mt-3 flex items-center justify-center gap-3 text-sm" aria-label="Paginação">
+            {bank.page > 1 ? <Link href={pageHref(bank.page - 1)} className="text-indigo-700 hover:underline">← Anterior</Link> : <span className="text-slate-300">← Anterior</span>}
+            <span className="text-slate-600">Página {bank.page} de {bank.pages}</span>
+            {bank.page < bank.pages ? <Link href={pageHref(bank.page + 1)} className="text-indigo-700 hover:underline">Próxima →</Link> : <span className="text-slate-300">Próxima →</span>}
+          </nav>
+        )}
+      </section>
+
+      <section className="rounded-lg border border-slate-200 bg-white p-5">
+        <h2 className="mb-4 text-lg font-semibold">Dados e configuração</h2>
+        <ExamSettingsForm
+          examId={e.id}
+          subjects={facets.subjects}
+          initial={{
+            title: e.title,
+            subject: e.subject,
+            className: e.className,
+            examDate: e.examDate,
+            durationMinutes: e.durationMinutes,
+            instructions: e.instructions,
+            columns: e.columns,
+            versionCount: e.versionCount,
+            shuffleQuestions: e.shuffleQuestions,
+            shuffleAlternatives: e.shuffleAlternatives,
+          }}
+        />
+      </section>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { requireUser } from "@/lib/session";
 
-export default async function QuestoesLayout({ children }: LayoutProps<"/questoes">) {
+export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   return (
     <>
@@ -12,9 +12,12 @@ export default async function QuestoesLayout({ children }: LayoutProps<"/questoe
             <Link href="/questoes" className="text-xl font-bold tracking-tight text-indigo-700">
               Fatorial
             </Link>
-            <nav className="text-sm">
+            <nav className="flex gap-4 text-sm">
               <Link href="/questoes" className="font-medium text-slate-700 hover:text-indigo-700">
                 Banco de questões
+              </Link>
+              <Link href="/provas" className="font-medium text-slate-700 hover:text-indigo-700">
+                Provas
               </Link>
             </nav>
           </div>

@@ -78,7 +78,7 @@ export function QuestionForm({
     const payload = {
       type,
       statement,
-      alternatives: type === "multipla_escolha" ? alts.map(({ content, isCorrect }) => ({ content, isCorrect })) : [],
+      alternatives: type === "multipla_escolha" ? alts.map(({ content, isCorrect, fixedPosition }) => ({ content, isCorrect, fixedPosition })) : [],
       expectedAnswer: type === "discursiva" ? expectedAnswer : null,
       answerLines: type === "discursiva" ? linesNum : null,
       subject,
@@ -175,6 +175,14 @@ export function QuestionForm({
                     invalid={!!errors[`alternatives.${i}`]}
                   />
                   {err(`alternatives.${i}`)}
+                  <label className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={a.fixedPosition}
+                      onChange={(e) => setAlt(i, { fixedPosition: e.target.checked })}
+                    />
+                    Fixar posição ao embaralhar (ex.: &quot;Todas as anteriores&quot;)
+                  </label>
                 </div>
                 <div className="mt-1 flex flex-col">
                   <button type="button" className="rounded px-2 text-slate-500 hover:bg-slate-100 disabled:opacity-30" disabled={i === 0} onClick={() => moveAlt(i, -1)} aria-label={`Subir alternativa ${altLetter(i)}`}>
@@ -199,14 +207,14 @@ export function QuestionForm({
           {alts.length < MAX_ALTERNATIVES && (
             <button
               type="button"
-              onClick={() => setAlts((prev) => [...prev, { content: emptyDoc(), isCorrect: false, key: newKey() }])}
+              onClick={() => setAlts((prev) => [...prev, { content: emptyDoc(), isCorrect: false, fixedPosition: false, key: newKey() }])}
               className="mt-3 rounded-md border border-dashed border-slate-400 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
             >
               + Adicionar alternativa
             </button>
           )}
           <p className="mt-2 text-xs text-slate-500">
-            A ordem aqui é a ordem original. O embaralhamento acontece na montagem da prova.
+            A ordem aqui é a ordem original. O embaralhamento acontece na montagem da prova; alternativas com posição fixa ficam sempre no mesmo lugar.
           </p>
         </section>
       ) : (

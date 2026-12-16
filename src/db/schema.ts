@@ -7,6 +7,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -72,8 +73,53 @@ export const alternative = pgTable(
     position: integer("position").notNull(),
     content: jsonb("content").$type<RichDoc>().notNull(),
     isCorrect: boolean("is_correct").notNull().default(false),
+    /** Não muda de lugar ao embaralhar (ex.: "Todas as anteriores"). */
+    fixedPosition: boolean("fixed_position").notNull().default(false),
   },
   (t) => [index("alternative_question_idx").on(t.questionId, t.position)],
+);
+
+export const exam = pgTable(
+  "exam",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    subject: text("subject"),
+    className: text("class_name"),
+    /** Data da aplicação, como texto livre no formato AAAA-MM-DD. */
+    examDate: text("exam_date"),
+    durationMinutes: smallint("duration_minutes"),
+    instructions: text("instructions"),
+    columns: smallint("columns").notNull().default(1),
+    versionCount: smallint("version_count").notNull().default(1),
+    shuffleQuestions: boolean("shuffle_questions").notNull().default(true),
+    shuffleAlternatives: boolean("shuffle_alternatives").notNull().default(true),
+    /** Semente do sorteio: o mesmo valor gera sempre as mesmas versões. */
+    seed: integer("seed").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index("exam_owner_idx").on(t.ownerId, t.updatedAt)],
+);
+
+export const examQuestion = pgTable(
+  "exam_question",
+  {
+    examId: uuid("exam_id")
+      .notNull()
+      .references(() => exam.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => question.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.examId, t.questionId] }), index("exam_question_exam_idx").on(t.examId, t.position)],
 );
 
 /** Imagens enviadas pelo professor. Ficam no próprio Postgres por simplicidade. */
@@ -99,4 +145,13 @@ export const questionRelations = relations(question, ({ many, one }) => ({
 
 export const alternativeRelations = relations(alternative, ({ one }) => ({
   question: one(question, { fields: [alternative.questionId], references: [question.id] }),
+}));
+
+export const examRelations = relations(exam, ({ many }) => ({
+  items: many(examQuestion),
+}));
+
+export const examQuestionRelations = relations(examQuestion, ({ one }) => ({
+  exam: one(exam, { fields: [examQuestion.examId], references: [exam.id] }),
+  question: one(question, { fields: [examQuestion.questionId], references: [question.id] }),
 }));

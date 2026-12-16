@@ -113,7 +113,13 @@ export async function createQuestion(ownerId: string, q: CleanQuestion) {
       .returning({ id: question.id });
     if (q.alternatives.length) {
       await tx.insert(alternative).values(
-        q.alternatives.map((a, i) => ({ questionId: row.id, position: i, content: a.content, isCorrect: a.isCorrect })),
+        q.alternatives.map((a, i) => ({
+          questionId: row.id,
+          position: i,
+          content: a.content,
+          isCorrect: a.isCorrect,
+          fixedPosition: a.fixedPosition,
+        })),
       );
     }
     return row.id;
@@ -132,7 +138,13 @@ export async function updateQuestion(ownerId: string, id: string, q: CleanQuesti
     await tx.delete(alternative).where(eq(alternative.questionId, id));
     if (q.alternatives.length) {
       await tx.insert(alternative).values(
-        q.alternatives.map((a, i) => ({ questionId: id, position: i, content: a.content, isCorrect: a.isCorrect })),
+        q.alternatives.map((a, i) => ({
+          questionId: id,
+          position: i,
+          content: a.content,
+          isCorrect: a.isCorrect,
+          fixedPosition: a.fixedPosition,
+        })),
       );
     }
     return true;
@@ -162,7 +174,7 @@ export async function duplicateQuestion(ownerId: string, id: string) {
     year: src.year,
     tags: src.tags,
     bnccSkills: src.bnccSkills,
-    alternatives: src.alternatives.map((a) => ({ content: a.content, isCorrect: a.isCorrect })),
+    alternatives: src.alternatives.map((a) => ({ content: a.content, isCorrect: a.isCorrect, fixedPosition: a.fixedPosition })),
     expectedAnswer: src.expectedAnswer,
     answerLines: src.answerLines,
   });
