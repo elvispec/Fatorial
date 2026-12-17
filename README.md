@@ -2,8 +2,12 @@
 
 Banco de questões e montagem de provas para professores.
 
-Esta primeira etapa entrega o **banco de questões**: login por e-mail e senha, banco privado por professor,
-questões de múltipla escolha e discursivas, editor de texto com fórmulas LaTeX e imagens, busca e filtros.
+Já disponível:
+
+- **Banco de questões**: login por e-mail e senha, banco privado por professor, questões de múltipla escolha
+  e discursivas, editor de texto com fórmulas LaTeX e imagens, busca e filtros.
+- **Provas**: escolha de questões do banco, ordem, até 20 versões (A a T) com embaralhamento de questões e
+  alternativas, PDF unificado gerado no servidor (1 ou 2 colunas) e gabarito em PDF.
 
 ## Tecnologias
 
@@ -12,6 +16,8 @@ questões de múltipla escolha e discursivas, editor de texto com fórmulas LaTe
 - [Better Auth](https://www.better-auth.com) para login (e-mail e senha)
 - [Tiptap 3](https://tiptap.dev) como editor, com a extensão de matemática (KaTeX)
 - [MathLive](https://mathlive.io) no campo visual de fórmulas
+- PDF: [Puppeteer](https://pptr.dev) (`puppeteer-core`) com [@sparticuz/chromium](https://github.com/Sparticuz/chromium) no Vercel
+  e o Google Chrome instalado na máquina fora dele; [pdf-lib](https://pdf-lib.js.org) une as versões num arquivo só
 
 ## Rodar na sua máquina
 
@@ -24,6 +30,9 @@ docker compose up -d              # sobe o Postgres em localhost:5432
 npm run db:migrate                # cria as tabelas
 npm run dev                       # abre em http://localhost:3000
 ```
+
+Para gerar PDFs localmente é preciso ter o Google Chrome instalado. Se ele estiver num lugar diferente do
+padrão, informe o caminho em `CHROME_PATH` no `.env`.
 
 No Windows sem `openssl`, qualquer texto longo e aleatório (32+ caracteres) serve como `BETTER_AUTH_SECRET`.
 
@@ -48,6 +57,7 @@ No Windows sem `openssl`, qualquer texto longo e aleatório (32+ caracteres) ser
 | `npm run build:deploy` | aplica migrações e faz o build (para o Vercel) |
 | `npm run typecheck` | checagem de tipos |
 | `npm run lint` | ESLint |
+| `npm test` | testes automáticos (sorteio das versões) |
 | `npm run db:generate` | gera migração depois de mudar `src/db/schema.ts` |
 | `npm run db:migrate` | aplica as migrações |
 | `npm run db:studio` | abre o Drizzle Studio para ver o banco |
@@ -58,7 +68,10 @@ No Windows sem `openssl`, qualquer texto longo e aleatório (32+ caracteres) ser
 src/
   app/
     (auth)/entrar, (auth)/cadastrar   telas de login e cadastro
-    questoes/                         lista, nova, [id] (visualização) e [id]/editar
+    (app)/questoes/                   lista, nova, [id] (visualização) e [id]/editar
+    (app)/provas/                     lista, nova e [id] (montagem da prova)
+    imprimir/provas/[id]              folha da prova e do gabarito (pré-visualização e base do PDF)
+    api/provas/[id]/pdf               gera o PDF (prova ou ?tipo=gabarito)
     api/auth/[...all]                 rotas do Better Auth
     api/imagens                       envio (POST) e leitura (GET) de imagens
   components/
@@ -68,6 +81,8 @@ src/
   lib/
     rich-text/                        formato do conteúdo, limpeza no servidor e renderização
     questions/                        validação, consultas e Server Actions
+    exams/                            provas: sorteio das versões (shuffle.ts), consultas e ações
+    pdf/                              abre o Chrome e imprime a página em PDF
   proxy.ts                            redireciona para /entrar quem não está logado
 drizzle/                              migrações SQL
 ```
@@ -79,9 +94,25 @@ As fórmulas são nós com o código LaTeX (`inlineMath` e `blockMath`). Antes d
 uma lista branca (`src/lib/rich-text/sanitize.ts`). A exibição (`src/lib/rich-text/render.tsx`) não depende do
 editor, e é a mesma que a prova em PDF vai usar na próxima etapa.
 
-## Limitações conhecidas desta etapa
+### Como as versões são sorteadas
+
+Cada prova guarda uma semente. A partir dela, das questões e das opções escolhidas, as versões são sempre
+as mesmas (`src/lib/exams/shuffle.ts`), então o PDF e o gabarito podem ser gerados de novo a qualquer momento.
+"Sortear de novo" troca a semente. Ao embaralhar as questões, cada tipo mantém suas posições (as discursivas
+continuam onde estavam); alternativas com "posição fixa" não mudam de lugar.
+
+### Como o PDF é gerado
+
+A rota `api/provas/[id]/pdf` abre a página `imprimir/provas/[id]` num Chrome embutido, com o login de quem pediu,
+e imprime cada versão separadamente (para a numeração "Página X de Y" ser por versão). Depois junta tudo num
+único arquivo.
+
+## Limitações conhecidas
 
 - Imagens ficam no próprio Postgres (até 4 MB cada). Imagens removidas de uma questão continuam guardadas.
 - A habilidade da BNCC é conferida só pelo formato do código (ex.: `EF09MA06`, `EM13MAT101`), não pela lista oficial.
 - Não há confirmação de e-mail nem recuperação de senha (exigem um serviço de envio de e-mails).
 - Qualquer pessoa com o endereço do site consegue criar uma conta.
+- As versões são recalculadas a partir da prova atual: mudar questões ou alternativas depois de imprimir muda
+  o gabarito. Na etapa de correção por QR Code, a prova aplicada será "congelada".
+- Não há opção de página em branco entre versões para impressão frente e verso.

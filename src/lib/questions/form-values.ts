@@ -10,7 +10,7 @@ import { emptyDoc, type RichDoc } from "@/lib/rich-text/types";
 export type QuestionFormValues = {
   type: QuestionType;
   statement: RichDoc;
-  alternatives: { content: RichDoc; isCorrect: boolean }[];
+  alternatives: { content: RichDoc; isCorrect: boolean; fixedPosition: boolean }[];
   expectedAnswer: RichDoc | null;
   answerLines: number | null;
   subject: string | null;
@@ -26,7 +26,7 @@ export type QuestionFormValues = {
 export const blankQuestion = (): QuestionFormValues => ({
   type: "multipla_escolha",
   statement: emptyDoc(),
-  alternatives: Array.from({ length: DEFAULT_ALTERNATIVES }, () => ({ content: emptyDoc(), isCorrect: false })),
+  alternatives: Array.from({ length: DEFAULT_ALTERNATIVES }, () => ({ content: emptyDoc(), isCorrect: false, fixedPosition: false })),
   expectedAnswer: null,
   answerLines: DEFAULT_ANSWER_LINES,
   subject: null,
@@ -43,7 +43,7 @@ export function toFormValues(q: QuestionWithAlternatives): QuestionFormValues {
   return {
     type: q.type,
     statement: q.statement,
-    alternatives: q.alternatives.map((a) => ({ content: a.content, isCorrect: a.isCorrect })),
+    alternatives: q.alternatives.map((a) => ({ content: a.content, isCorrect: a.isCorrect, fixedPosition: a.fixedPosition })),
     expectedAnswer: q.expectedAnswer,
     answerLines: q.answerLines,
     subject: q.subject,

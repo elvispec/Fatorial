@@ -11,9 +11,11 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "build:deploy": "drizzle-kit migrate && next build"
+    "build:deploy": "drizzle-kit migrate && next build",
+    "test": "tsx --tsconfig tsconfig.json --test src/**/*.test.ts"
   },
   "dependencies": {
+    "@sparticuz/chromium": "^158.0.1",
     "@tiptap/core": "^3.35.2",
     "@tiptap/extension-image": "^3.35.2",
     "@tiptap/extension-mathematics": "^3.35.2",
@@ -30,7 +32,9 @@
     "katex": "^0.18.10",
     "mathlive": "^0.111.4",
     "next": "16.5.2",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
+    "puppeteer-core": "^26.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",

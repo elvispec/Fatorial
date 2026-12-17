@@ -16,6 +16,7 @@ export function QuestionBody({ q, showAnswer = true }: { q: QuestionWithAlternat
             >
               <span className={`font-semibold ${showAnswer && a.isCorrect ? "text-emerald-700" : ""}`}>{altLetter(i)})</span>
               <RichContent doc={a.content} className="flex-1" />
+              {a.fixedPosition && <span className="self-center text-xs text-slate-500">posição fixa</span>}
               {showAnswer && a.isCorrect && <span className="self-center text-xs font-medium text-emerald-700">correta</span>}
             </li>
           ))}
