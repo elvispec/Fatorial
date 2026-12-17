@@ -13,6 +13,13 @@ export function QuestionActions({ id }: { id: string }) {
       <Link href={`/questoes/${id}/editar`} className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700">
         Editar
       </Link>
+      <Link
+        href={`/questoes/nova?base=${id}`}
+        className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700"
+        title="Cria uma questão nova com a mesma classificação desta"
+      >
+        + Adicionar nova questão
+      </Link>
       <button
         type="button"
         disabled={pending}

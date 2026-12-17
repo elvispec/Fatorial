@@ -21,6 +21,8 @@ type Props = {
   compact?: boolean;
   ariaLabel: string;
   invalid?: boolean;
+  /** Liga os botões de título e subtítulo (usado nas páginas extras da prova). */
+  headings?: boolean;
 };
 
 async function uploadImage(file: File): Promise<string> {
@@ -44,7 +46,7 @@ function moveCursorPastSelectedNode(editor: Editor) {
   else editor.commands.createParagraphNear();
 }
 
-export function RichEditor({ value, onChange, placeholder, compact, ariaLabel, invalid }: Props) {
+export function RichEditor({ value, onChange, placeholder, compact, ariaLabel, invalid, headings }: Props) {
   const [formula, setFormula] = useState<FormulaDialogState | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export function RichEditor({ value, onChange, placeholder, compact, ariaLabel, i
     immediatelyRender: false,
     extensions: [
       StarterKit.configure({
-        heading: false,
+        heading: headings ? { levels: [2, 3] } : false,
         code: false,
         codeBlock: false,
         blockquote: false,
@@ -144,6 +146,8 @@ export function RichEditor({ value, onChange, placeholder, compact, ariaLabel, i
             bullet: e.isActive("bulletList"),
             ordered: e.isActive("orderedList"),
             inTable: e.isActive("table"),
+            h2: e.isActive("heading", { level: 2 }),
+            h3: e.isActive("heading", { level: 3 }),
           }
         : null,
   });
@@ -158,6 +162,8 @@ export function RichEditor({ value, onChange, placeholder, compact, ariaLabel, i
     bullet: false,
     ordered: false,
     inTable: false,
+    h2: false,
+    h3: false,
   };
 
   const confirmFormula = (latex: string, display: boolean) => {
@@ -214,6 +220,13 @@ export function RichEditor({ value, onChange, placeholder, compact, ariaLabel, i
       <div className="flex min-h-10 flex-wrap items-center gap-0.5 border-b border-slate-200 px-1.5 py-1" role="toolbar" aria-label="Formatação">
         {editor && (
           <>
+            {headings && (
+              <>
+                {btn("Título", "Título", () => editor.chain().focus().toggleHeading({ level: 2 }).run(), state.h2)}
+                {btn("Subtítulo", "Subtítulo", () => editor.chain().focus().toggleHeading({ level: 3 }).run(), state.h3)}
+                {sep}
+              </>
+            )}
             {btn(<b>N</b>, "Negrito (Ctrl+B)", () => editor.chain().focus().toggleBold().run(), state.bold)}
             {btn(<i>I</i>, "Itálico (Ctrl+I)", () => editor.chain().focus().toggleItalic().run(), state.italic)}
             {btn(<u>S</u>, "Sublinhado (Ctrl+U)", () => editor.chain().focus().toggleUnderline().run(), state.underline)}

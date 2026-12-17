@@ -97,6 +97,12 @@ export const exam = pgTable(
     versionCount: smallint("version_count").notNull().default(1),
     shuffleQuestions: boolean("shuffle_questions").notNull().default(true),
     shuffleAlternatives: boolean("shuffle_alternatives").notNull().default(true),
+    /** Fonte do PDF: "arial" ou "times" (ver FONT_FAMILIES em lib/exams/constants). */
+    fontFamily: text("font_family").notNull().default("arial"),
+    /** Tamanho da fonte do PDF, em pontos (9 a 13). */
+    fontSize: smallint("font_size").notNull().default(11),
+    /** Cabeçalho: "completo", "titulo" (só título e dados) ou "nenhum". */
+    headerMode: text("header_mode").notNull().default("completo"),
     /** Semente do sorteio: o mesmo valor gera sempre as mesmas versões. */
     seed: integer("seed").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -120,6 +126,27 @@ export const examQuestion = pgTable(
     position: integer("position").notNull(),
   },
   (t) => [primaryKey({ columns: [t.examId, t.questionId] }), index("exam_question_exam_idx").on(t.examId, t.position)],
+);
+
+/** Páginas extras da prova (texto de apoio, imagens, glossário…), antes ou depois das questões. */
+export const examPage = pgTable(
+  "exam_page",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: uuid("exam_id")
+      .notNull()
+      .references(() => exam.id, { onDelete: "cascade" }),
+    /** "inicio" (antes das questões) ou "fim" (depois delas). */
+    placement: text("placement").notNull(),
+    position: integer("position").notNull(),
+    content: jsonb("content").$type<RichDoc>().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [index("exam_page_exam_idx").on(t.examId, t.placement, t.position)],
 );
 
 /** Imagens enviadas pelo professor. Ficam no próprio Postgres por simplicidade. */
@@ -149,6 +176,11 @@ export const alternativeRelations = relations(alternative, ({ one }) => ({
 
 export const examRelations = relations(exam, ({ many }) => ({
   items: many(examQuestion),
+  pages: many(examPage),
+}));
+
+export const examPageRelations = relations(examPage, ({ one }) => ({
+  exam: one(exam, { fields: [examPage.examId], references: [exam.id] }),
 }));
 
 export const examQuestionRelations = relations(examQuestion, ({ one }) => ({

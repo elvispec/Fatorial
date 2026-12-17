@@ -92,6 +92,12 @@ function cleanNode(raw: unknown, depth: number): RichNode | null {
       const content = cleanChildren(node.content, depth);
       return content?.length ? { type: node.type, content } : { type: node.type };
     }
+    case "heading": {
+      // Títulos só aparecem nas páginas extras da prova (níveis 2 e 3).
+      const content = cleanChildren(node.content, depth);
+      const level = num(attrs.level, 2, 3) ?? 2;
+      return content?.length ? { type: "heading", attrs: { level }, content } : { type: "heading", attrs: { level } };
+    }
     case "orderedList": {
       const content = cleanChildren(node.content, depth);
       return { type: "orderedList", attrs: { start: num(attrs.start, 0, 1000) ?? 1 }, content };
@@ -124,7 +130,7 @@ export function docToPlainText(doc: RichNode | null | undefined): string {
       parts.push(` ${n.attrs.latex} `);
     else if (n.type === "image") parts.push(" [imagem] ");
     n.content?.forEach(walk);
-    if (n.type === "paragraph" || n.type === "blockMath" || n.type === "hardBreak") parts.push("\n");
+    if (n.type === "paragraph" || n.type === "heading" || n.type === "blockMath" || n.type === "hardBreak") parts.push("\n");
   };
   walk(doc);
   return parts.join("").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();

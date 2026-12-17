@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import * as data from "./data";
-import { validateExamSettings } from "./validation";
+import { validateExamPage, validateExamSettings } from "./validation";
 
 export type ExamSaveResult = { ok: false; errors: Record<string, string> } | { ok: true } | undefined;
 
@@ -54,4 +54,32 @@ export async function deleteExamAction(examId: string) {
   await data.deleteExam(user.id, examId);
   revalidatePath("/provas");
   redirect("/provas");
+}
+
+/** Cria (pageId = null) ou atualiza uma página extra e volta para a prova. */
+export async function saveExamPageAction(examId: string, pageId: string | null, input: unknown): Promise<ExamSaveResult> {
+  const user = await requireUser();
+  const res = validateExamPage(input);
+  if (!res.ok) return { ok: false, errors: res.errors };
+  if (pageId) {
+    const found = await data.updateExamPage(user.id, examId, pageId, res.data.placement, res.data.content);
+    if (!found) return { ok: false, errors: { _: "Página não encontrada." } };
+  } else {
+    const created = await data.createExamPage(user.id, examId, res.data.placement, res.data.content);
+    if (!created.ok) return { ok: false, errors: { _: created.error } };
+  }
+  revalidatePath(`/provas/${examId}`);
+  redirect(`/provas/${examId}#paginas`);
+}
+
+export async function deleteExamPageAction(examId: string, pageId: string) {
+  const user = await requireUser();
+  await data.deleteExamPage(user.id, examId, pageId);
+  revalidatePath(`/provas/${examId}`);
+}
+
+export async function moveExamPageAction(examId: string, pageId: string, dir: -1 | 1) {
+  const user = await requireUser();
+  await data.moveExamPage(user.id, examId, pageId, dir === -1 ? -1 : 1);
+  revalidatePath(`/provas/${examId}`);
 }

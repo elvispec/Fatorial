@@ -1,8 +1,9 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { alternative, exam, examQuestion, question } from "@/db/schema";
-import { newSeed } from "./constants";
+import { alternative, exam, examPage, examQuestion, question } from "@/db/schema";
+import type { RichDoc } from "@/lib/rich-text/types";
+import { MAX_EXTRA_PAGES, newSeed, type PagePlacement } from "./constants";
 import { buildVersions } from "./shuffle";
 import type { ExamSettings } from "./validation";
 
@@ -37,13 +38,19 @@ export async function getExam(ownerId: string, id: string) {
         orderBy: [asc(examQuestion.position)],
         with: { question: { with: { alternatives: { orderBy: [asc(alternative.position)] } } } },
       },
+      pages: { orderBy: [asc(examPage.position)] },
     },
   });
   if (!row) return null;
-  const { items, ...rest } = row;
+  const { items, pages, ...rest } = row;
   // Só questões do próprio professor (defesa extra; a inclusão já confere isso).
   const questions = items.map((i) => i.question).filter((q) => q.ownerId === ownerId);
-  return { ...rest, questions };
+  return {
+    ...rest,
+    questions,
+    startPages: pages.filter((p) => p.placement === "inicio"),
+    endPages: pages.filter((p) => p.placement === "fim"),
+  };
 }
 
 export type ExamWithQuestions = NonNullable<Awaited<ReturnType<typeof getExam>>>;
@@ -156,4 +163,84 @@ export async function moveQuestion(ownerId: string, examId: string, questionId: 
 export async function examQuestionCount(examId: string) {
   const [{ n }] = await db.select({ n: count() }).from(examQuestion).where(eq(examQuestion.examId, examId));
   return n;
+}
+
+/* Páginas extras ---------------------------------------------------------------------- */
+
+export type ExtraPage = ExamWithQuestions["startPages"][number];
+
+export async function getExamPage(ownerId: string, examId: string, pageId: string) {
+  if (!isUuid(examId) || !isUuid(pageId)) return null;
+  const [row] = await db
+    .select({ id: examPage.id, placement: examPage.placement, content: examPage.content })
+    .from(examPage)
+    .innerJoin(exam, eq(exam.id, examPage.examId))
+    .where(and(eq(examPage.id, pageId), eq(examPage.examId, examId), eq(exam.ownerId, ownerId)));
+  return row ?? null;
+}
+
+async function nextPagePosition(examId: string, placement: PagePlacement) {
+  const [{ last }] = await db
+    .select({ last: max(examPage.position) })
+    .from(examPage)
+    .where(and(eq(examPage.examId, examId), eq(examPage.placement, placement)));
+  return (last ?? -1) + 1;
+}
+
+/** Cria uma página no fim do grupo escolhido. Recusa se a prova não é do professor ou se já chegou ao limite. */
+export async function createExamPage(ownerId: string, examId: string, placement: PagePlacement, content: RichDoc) {
+  if (!(await ownsExam(ownerId, examId))) return { ok: false as const, error: "Prova não encontrada." };
+  const [{ n }] = await db.select({ n: count() }).from(examPage).where(eq(examPage.examId, examId));
+  if (n >= MAX_EXTRA_PAGES) return { ok: false as const, error: `A prova já tem ${MAX_EXTRA_PAGES} páginas extras, o máximo.` };
+  await db.insert(examPage).values({ examId, placement, content, position: await nextPagePosition(examId, placement) });
+  await touch(examId);
+  return { ok: true as const };
+}
+
+/** Atualiza o conteúdo. Se a página mudou de grupo (início ↔ fim), vai para o fim do novo grupo. */
+export async function updateExamPage(
+  ownerId: string,
+  examId: string,
+  pageId: string,
+  placement: PagePlacement,
+  content: RichDoc,
+) {
+  const current = await getExamPage(ownerId, examId, pageId);
+  if (!current) return false;
+  const position = current.placement === placement ? undefined : await nextPagePosition(examId, placement);
+  await db
+    .update(examPage)
+    .set({ content, placement, ...(position === undefined ? {} : { position }), updatedAt: new Date() })
+    .where(eq(examPage.id, pageId));
+  await touch(examId);
+  return true;
+}
+
+export async function deleteExamPage(ownerId: string, examId: string, pageId: string) {
+  if (!(await getExamPage(ownerId, examId, pageId))) return false;
+  await db.delete(examPage).where(eq(examPage.id, pageId));
+  await touch(examId);
+  return true;
+}
+
+/** Move a página uma posição para cima (-1) ou para baixo (+1), dentro do mesmo grupo. */
+export async function moveExamPage(ownerId: string, examId: string, pageId: string, dir: -1 | 1) {
+  const current = await getExamPage(ownerId, examId, pageId);
+  if (!current) return false;
+  await db.transaction(async (tx) => {
+    const items = await tx
+      .select({ id: examPage.id })
+      .from(examPage)
+      .where(and(eq(examPage.examId, examId), eq(examPage.placement, current.placement)))
+      .orderBy(asc(examPage.position));
+    const i = items.findIndex((it) => it.id === pageId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    for (let k = 0; k < items.length; k++) {
+      await tx.update(examPage).set({ position: k }).where(eq(examPage.id, items[k].id));
+    }
+  });
+  await touch(examId);
+  return true;
 }

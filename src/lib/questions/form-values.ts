@@ -56,3 +56,27 @@ export function toFormValues(q: QuestionWithAlternatives): QuestionFormValues {
     bnccSkills: q.bnccSkills,
   };
 }
+
+/**
+ * Questão em branco que herda a classificação de outra (para cadastrar várias em sequência):
+ * tipo, número de alternativas, linhas de resposta, disciplina, assunto, série, fonte, ano e etiquetas.
+ * Dificuldade e habilidades da BNCC ficam em branco, porque costumam mudar de uma questão para outra.
+ */
+export function blankQuestionFrom(q: QuestionWithAlternatives): QuestionFormValues {
+  const blank = blankQuestion();
+  return {
+    ...blank,
+    type: q.type,
+    alternatives:
+      q.type === "multipla_escolha" && q.alternatives.length >= 2
+        ? q.alternatives.map(() => ({ content: emptyDoc(), isCorrect: false, fixedPosition: false }))
+        : blank.alternatives,
+    answerLines: q.answerLines ?? blank.answerLines,
+    subject: q.subject,
+    topic: q.topic,
+    gradeLevel: q.gradeLevel,
+    source: q.source,
+    year: q.year,
+    tags: q.tags,
+  };
+}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ExamSettingsForm } from "@/components/exams/ExamSettingsForm";
+import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE } from "@/lib/exams/constants";
 import { getFacets } from "@/lib/questions/data";
 import { requireUser } from "@/lib/session";
 
@@ -27,6 +28,9 @@ export default async function NovaProvaPage() {
           versionCount: 1,
           shuffleQuestions: true,
           shuffleAlternatives: true,
+          fontFamily: DEFAULT_FONT_FAMILY,
+          fontSize: DEFAULT_FONT_SIZE,
+          headerMode: "completo",
         }}
       />
     </div>

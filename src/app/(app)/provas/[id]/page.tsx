@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeleteExamButton, ReshuffleButton } from "@/components/exams/ExamActions";
-import { AddButton, MoveRemoveButtons } from "@/components/exams/ExamQuestionControls";
+import { AddButton, ExtraPageButtons, MoveRemoveButtons } from "@/components/exams/ExamQuestionControls";
 import { ExamSettingsForm } from "@/components/exams/ExamSettingsForm";
 import { QuestionMeta } from "@/components/questions/QuestionMeta";
-import { examVersions, getExam } from "@/lib/exams/data";
+import { MAX_EXTRA_PAGES } from "@/lib/exams/constants";
+import { examVersions, getExam, type ExtraPage } from "@/lib/exams/data";
 import { QUESTION_TYPES } from "@/lib/questions/constants";
 import { getFacets, listQuestions } from "@/lib/questions/data";
 import { RichContent } from "@/lib/rich-text/render";
@@ -103,6 +104,51 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
         )}
       </section>
 
+      <section id="paginas">
+        <h2 className="mb-1 text-lg font-semibold">
+          Páginas extras <span className="text-sm font-normal text-slate-500">(opcional)</span>
+        </h2>
+        <p className="mb-3 text-sm text-slate-500">
+          Texto de apoio, imagens, glossário… Entram em todas as versões, em uma coluna. As do início ficam logo abaixo do
+          cabeçalho e as questões começam na folha seguinte; as do fim começam em folha nova, depois das questões.
+        </p>
+        <div className="grid gap-4 md:grid-cols-2">
+          {([
+            ["inicio", "No início", e.startPages],
+            ["fim", "No fim", e.endPages],
+          ] as const).map(([placement, label, pages]) => (
+            <div key={placement} className="rounded-lg border border-slate-200 bg-white p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-700">{label}</h3>
+                {e.startPages.length + e.endPages.length < MAX_EXTRA_PAGES && (
+                  <Link
+                    href={`/provas/${e.id}/paginas/nova?posicao=${placement}`}
+                    className="rounded-md border border-indigo-300 bg-white px-3 py-1 text-sm text-indigo-700 hover:bg-indigo-50"
+                  >
+                    + Página {placement === "inicio" ? "no início" : "no fim"}
+                  </Link>
+                )}
+              </div>
+              {pages.length === 0 ? (
+                <p className="text-sm text-slate-400">Nenhuma página.</p>
+              ) : (
+                <ol className="space-y-2">
+                  {pages.map((pg: ExtraPage, i: number) => (
+                    <li key={pg.id} className="flex items-start gap-2 rounded-md border border-slate-100 p-2">
+                      <span className="mt-0.5 shrink-0 text-xs font-semibold text-slate-500">Pág. {i + 1}</span>
+                      <div className="max-h-20 min-w-0 flex-1 overflow-hidden text-sm [&_h2]:mt-0 [&_h2]:text-base [&_h3]:mt-0 [&_h3]:text-sm">
+                        <RichContent doc={pg.content} />
+                      </div>
+                      <ExtraPageButtons examId={e.id} pageId={pg.id} isFirst={i === 0} isLast={i === pages.length - 1} />
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
       {versions.length > 0 && hasMc && (
         <section>
           <h2 className="mb-1 text-lg font-semibold">Gabarito por versão</h2>
@@ -197,6 +243,9 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
             versionCount: e.versionCount,
             shuffleQuestions: e.shuffleQuestions,
             shuffleAlternatives: e.shuffleAlternatives,
+            fontFamily: e.fontFamily,
+            fontSize: e.fontSize,
+            headerMode: e.headerMode,
           }}
         />
       </section>
