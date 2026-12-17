@@ -3,6 +3,13 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Cache Components fica desligado por enquanto: o app é quase todo dinâmico
   // (dados por professor, atrás de login) e isso mantém o modelo de renderização simples.
+
+  // O Chromium usado no Vercel (@sparticuz/chromium) carrega os binários da pasta "bin" por um
+  // caminho calculado em tempo de execução, que o rastreamento de arquivos do Next não detecta.
+  // Sem isto, a função do PDF é publicada sem o navegador.
+  outputFileTracingIncludes: {
+    "/api/provas/**": ["./node_modules/@sparticuz/chromium/bin/**"],
+  },
   turbopack: {
     rules: {
       "*.css": {
