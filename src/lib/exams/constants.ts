@@ -4,3 +4,43 @@ export const MAX_VERSIONS = 20;
 export const versionLabel = (i: number) => String.fromCharCode(65 + i);
 
 export const newSeed = () => Math.floor(Math.random() * 2_147_483_647);
+
+/**
+ * Fontes do PDF. Arial e Times New Roman são da Microsoft e não existem no servidor,
+ * então o PDF usa Arimo e Tinos, gratuitas e com as mesmas medidas (ver lib/pdf/fonts).
+ */
+export const FONT_FAMILIES = {
+  arial: "Arial",
+  times: "Times New Roman",
+} as const;
+export type FontFamily = keyof typeof FONT_FAMILIES;
+export const DEFAULT_FONT_FAMILY: FontFamily = "arial";
+
+/** Tamanhos de fonte do PDF, em pontos. */
+export const FONT_SIZES = [9, 10, 11, 12, 13] as const;
+export const DEFAULT_FONT_SIZE = 11;
+
+export const HEADER_MODES = {
+  completo: "Completo",
+  titulo: "Só o título",
+  nenhum: "Sem cabeçalho",
+} as const;
+export type HeaderMode = keyof typeof HEADER_MODES;
+export const HEADER_MODE_HINTS: Record<HeaderMode, string> = {
+  completo: "Título, dados da prova, campos de nome, número e turma, versão e espaço do QR Code.",
+  titulo: "Título, dados da prova e versão, sem campos para o aluno e sem QR Code.",
+  nenhum: "Nada no topo. A versão (A, B…) continua no rodapé.",
+};
+
+export const PAGE_PLACEMENTS = {
+  inicio: "Início",
+  fim: "Fim",
+} as const;
+export type PagePlacement = keyof typeof PAGE_PLACEMENTS;
+export const MAX_EXTRA_PAGES = 30;
+
+// Object.hasOwn, e não "in": com "in", valores como "constructor" passariam pelo teste.
+export const isFontFamily = (v: unknown): v is FontFamily => typeof v === "string" && Object.hasOwn(FONT_FAMILIES, v);
+export const isHeaderMode = (v: unknown): v is HeaderMode => typeof v === "string" && Object.hasOwn(HEADER_MODES, v);
+export const isPagePlacement = (v: unknown): v is PagePlacement =>
+  typeof v === "string" && Object.hasOwn(PAGE_PLACEMENTS, v);

@@ -8,6 +8,8 @@ Já disponível:
   e discursivas, editor de texto com fórmulas LaTeX e imagens, busca e filtros.
 - **Provas**: escolha de questões do banco, ordem, até 20 versões (A a T) com embaralhamento de questões e
   alternativas, PDF unificado gerado no servidor (1 ou 2 colunas) e gabarito em PDF.
+- **Formatação do PDF**: fonte (Arial ou Times New Roman) e tamanho (9 a 13 pt) por prova, cabeçalho completo,
+  só com o título ou sem cabeçalho, e páginas extras no início ou no fim (texto de apoio, imagens, glossário).
 
 ## Tecnologias
 
@@ -57,7 +59,7 @@ No Windows sem `openssl`, qualquer texto longo e aleatório (32+ caracteres) ser
 | `npm run build:deploy` | aplica migrações e faz o build (para o Vercel) |
 | `npm run typecheck` | checagem de tipos |
 | `npm run lint` | ESLint |
-| `npm test` | testes automáticos (sorteio das versões) |
+| `npm test` | testes automáticos (sorteio das versões e validação das provas) |
 | `npm run db:generate` | gera migração depois de mudar `src/db/schema.ts` |
 | `npm run db:migrate` | aplica as migrações |
 | `npm run db:studio` | abre o Drizzle Studio para ver o banco |
@@ -69,7 +71,7 @@ src/
   app/
     (auth)/entrar, (auth)/cadastrar   telas de login e cadastro
     (app)/questoes/                   lista, nova, [id] (visualização) e [id]/editar
-    (app)/provas/                     lista, nova e [id] (montagem da prova)
+    (app)/provas/                     lista, nova, [id] (montagem da prova) e [id]/paginas (páginas extras)
     imprimir/provas/[id]              folha da prova e do gabarito (pré-visualização e base do PDF)
     api/provas/[id]/pdf               gera o PDF (prova ou ?tipo=gabarito)
     api/auth/[...all]                 rotas do Better Auth
@@ -82,7 +84,7 @@ src/
     rich-text/                        formato do conteúdo, limpeza no servidor e renderização
     questions/                        validação, consultas e Server Actions
     exams/                            provas: sorteio das versões (shuffle.ts), consultas e ações
-    pdf/                              abre o Chrome e imprime a página em PDF
+    pdf/                              abre o Chrome e imprime a página em PDF; fontes da prova (fonts.ts)
   proxy.ts                            redireciona para /entrar quem não está logado
 drizzle/                              migrações SQL
 ```
@@ -92,7 +94,7 @@ drizzle/                              migrações SQL
 O enunciado, as alternativas e a resposta esperada ficam em JSON (formato do Tiptap) em colunas `jsonb`.
 As fórmulas são nós com o código LaTeX (`inlineMath` e `blockMath`). Antes de salvar, o servidor passa tudo por
 uma lista branca (`src/lib/rich-text/sanitize.ts`). A exibição (`src/lib/rich-text/render.tsx`) não depende do
-editor, e é a mesma que a prova em PDF vai usar na próxima etapa.
+editor, e é a mesma usada na prova em PDF.
 
 ### Como as versões são sorteadas
 
@@ -106,6 +108,12 @@ continuam onde estavam); alternativas com "posição fixa" não mudam de lugar.
 A rota `api/provas/[id]/pdf` abre a página `imprimir/provas/[id]` num Chrome embutido, com o login de quem pediu,
 e imprime cada versão separadamente (para a numeração "Página X de Y" ser por versão). Depois junta tudo num
 único arquivo.
+
+Arial e Times New Roman são da Microsoft e não existem no servidor. No lugar delas o PDF usa Arimo e Tinos
+(licença SIL OFL 1.1), que têm as mesmas medidas, a partir dos pacotes `@fontsource/arimo` e `@fontsource/tinos`.
+São as versões estáticas das fontes: com a versão variável, o Chrome embute a fonte no PDF como "Type 3".
+O tamanho escolhido vale para o texto; títulos, cabeçalho e fórmulas (KaTeX) acompanham na mesma proporção.
+O gabarito tem tamanho fixo. O espaço do QR Code no cabeçalho completo tem 3,5 cm.
 
 ## Limitações conhecidas
 

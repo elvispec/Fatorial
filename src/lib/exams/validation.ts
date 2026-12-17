@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { MAX_VERSIONS } from "./constants";
+import { isDocEmpty, sanitizeDoc } from "@/lib/rich-text/sanitize";
+import {
+  FONT_FAMILIES,
+  FONT_SIZES,
+  HEADER_MODES,
+  MAX_VERSIONS,
+  isPagePlacement,
+  type FontFamily,
+  type HeaderMode,
+} from "./constants";
 
 const optionalText = (max: number) =>
   z
@@ -36,6 +45,12 @@ export const examSettingsSchema = z.object({
     .max(MAX_VERSIONS, `Use no máximo ${MAX_VERSIONS} versões.`),
   shuffleQuestions: z.boolean(),
   shuffleAlternatives: z.boolean(),
+  fontFamily: z.enum(Object.keys(FONT_FAMILIES) as [FontFamily, ...FontFamily[]], { error: "Escolha uma fonte." }),
+  fontSize: z
+    .number({ error: "Tamanho de fonte inválido." })
+    .int("Tamanho de fonte inválido.")
+    .refine((n) => (FONT_SIZES as readonly number[]).includes(n), `Use um tamanho de ${FONT_SIZES[0]} a ${FONT_SIZES.at(-1)}.`),
+  headerMode: z.enum(Object.keys(HEADER_MODES) as [HeaderMode, ...HeaderMode[]], { error: "Escolha o tipo de cabeçalho." }),
 });
 
 export type ExamSettings = z.output<typeof examSettingsSchema>;
@@ -47,4 +62,16 @@ export function validateExamSettings(raw: unknown) {
   const errors: Record<string, string> = {};
   for (const issue of parsed.error.issues) errors[issue.path.join(".") || "_"] ??= issue.message;
   return { ok: false as const, errors };
+}
+
+/** Página extra: onde fica (início ou fim) e o conteúdo, já limpo pela lista branca. */
+export function validateExamPage(raw: unknown) {
+  const input = (raw && typeof raw === "object" ? raw : {}) as { placement?: unknown; content?: unknown };
+  const errors: Record<string, string> = {};
+  const placement = input.placement;
+  if (!isPagePlacement(placement)) errors.placement = "Escolha se a página vai no início ou no fim da prova.";
+  const content = sanitizeDoc(input.content);
+  if (isDocEmpty(content)) errors.content = "A página está vazia. Escreva um texto ou insira uma imagem.";
+  if (!isPagePlacement(placement) || Object.keys(errors).length) return { ok: false as const, errors };
+  return { ok: true as const, data: { placement, content } };
 }

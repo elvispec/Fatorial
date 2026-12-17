@@ -1,5 +1,5 @@
 import { altLetter } from "@/lib/questions/constants";
-import type { ExamQuestion, ExamWithQuestions } from "@/lib/exams/data";
+import type { ExamQuestion, ExamWithQuestions, ExtraPage } from "@/lib/exams/data";
 import type { ExamVersion } from "@/lib/exams/shuffle";
 import { RichContent } from "@/lib/rich-text/render";
 
@@ -14,6 +14,8 @@ const chunk = <T,>(arr: T[], size: number) =>
 const fmtDate = (d: string | null) => (d ? d.split("-").reverse().join("/") : null);
 
 function Header({ exam, version }: { exam: ExamWithQuestions; version: Version | null }) {
+  if (exam.headerMode === "nenhum") return null;
+  const full = exam.headerMode !== "titulo";
   const details = [
     exam.subject,
     exam.className && `Turma ${exam.className}`,
@@ -21,23 +23,41 @@ function Header({ exam, version }: { exam: ExamWithQuestions; version: Version |
     exam.durationMinutes && `Duração: ${exam.durationMinutes} min`,
   ].filter(Boolean);
   return (
-    <header className="pe-header">
+    <header className={full ? "pe-header" : "pe-header pe-header-simple"}>
       <div className="pe-header-main">
-        <h1 className="pe-title">{exam.title}</h1>
-        {details.length > 0 && <p className="pe-details">{details.join(" · ")}</p>}
-        <div className="pe-fields">
-          <span className="pe-field pe-field-wide">Nome:</span>
-          <span className="pe-field">Nº:</span>
-          <span className="pe-field">Turma:</span>
+        <div className="pe-title-row">
+          <h1 className="pe-title">{exam.title}</h1>
+          {version && <div className="pe-version">Versão {version.label}</div>}
         </div>
+        {details.length > 0 && <p className="pe-details">{details.join(" · ")}</p>}
+        {full && (
+          <div className="pe-fields">
+            <div className="pe-fields-row">
+              <span className="pe-field">Nome:</span>
+            </div>
+            <div className="pe-fields-row">
+              <span className="pe-field">Nº:</span>
+              <span className="pe-field">Turma:</span>
+            </div>
+          </div>
+        )}
       </div>
-      <div className="pe-header-side">
-        {version && <div className="pe-version">Versão {version.label}</div>}
-        {/* Espaço reservado para o QR Code da correção automática (etapa 5). */}
-        <div className="pe-qr" aria-label="Espaço reservado para o QR Code">QR Code</div>
-      </div>
+      {/* Espaço reservado para o QR Code da correção automática (etapa 5). */}
+      {full && (
+        <div className="pe-qr" aria-label="Espaço reservado para o QR Code">
+          QR Code
+        </div>
+      )}
     </header>
   );
+}
+
+function ExtraPages({ pages, breakBeforeFirst }: { pages: ExtraPage[]; breakBeforeFirst: boolean }) {
+  return pages.map((p, i) => (
+    <div key={p.id} className={i > 0 || breakBeforeFirst ? "pe-extra pe-page-break" : "pe-extra"}>
+      <RichContent doc={p.content} className="pe-rich" />
+    </div>
+  ));
 }
 
 function Question({ item }: { item: Version["items"][number] }) {
@@ -69,17 +89,21 @@ function Question({ item }: { item: Version["items"][number] }) {
 }
 
 export function PrintableExam({ exam, versions }: { exam: ExamWithQuestions; versions: Version[] }) {
+  const hasStart = exam.startPages.length > 0;
+  const bodyClass = ["pe-body", exam.columns === 2 && "pe-two-columns", hasStart && "pe-page-break"].filter(Boolean).join(" ");
   return (
     <>
       {versions.map((v) => (
         <section key={v.label} className="pe-sheet">
           <Header exam={exam} version={versions.length > 1 ? v : null} />
           {exam.instructions && <div className="pe-instructions">{exam.instructions}</div>}
-          <div className={exam.columns === 2 ? "pe-body pe-two-columns" : "pe-body"}>
+          <ExtraPages pages={exam.startPages} breakBeforeFirst={false} />
+          <div className={bodyClass}>
             {v.items.map((it) => (
               <Question key={it.question.id} item={it} />
             ))}
           </div>
+          <ExtraPages pages={exam.endPages} breakBeforeFirst />
         </section>
       ))}
     </>
@@ -88,7 +112,7 @@ export function PrintableExam({ exam, versions }: { exam: ExamWithQuestions; ver
 
 export function PrintableAnswerKey({ exam, versions }: { exam: ExamWithQuestions; versions: Version[] }) {
   return (
-    <section className="pe-sheet">
+    <section className="pe-sheet pe-key-sheet">
       <header className="pe-key-header">
         <h1 className="pe-title">Gabarito · {exam.title}</h1>
         <p className="pe-details">

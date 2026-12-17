@@ -51,6 +51,12 @@ function renderNode(node: RichNode, key: number): ReactNode {
       return <br key={key} />;
     case "paragraph":
       return <p key={key}>{node.content?.length ? renderChildren(node) : <br />}</p>;
+    case "heading":
+      return a.level === 3 ? (
+        <h3 key={key}>{renderChildren(node)}</h3>
+      ) : (
+        <h2 key={key}>{renderChildren(node)}</h2>
+      );
     case "bulletList":
       return <ul key={key}>{renderChildren(node)}</ul>;
     case "orderedList":

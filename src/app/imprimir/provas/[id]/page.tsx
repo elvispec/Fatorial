@@ -1,8 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PrintableAnswerKey, PrintableExam } from "@/components/exams/PrintableExam";
+import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE, FONT_SIZES, isFontFamily } from "@/lib/exams/constants";
 import { examVersions, getExam } from "@/lib/exams/data";
+import { PRINT_FONTS } from "@/lib/pdf/fonts";
 import { requireUser } from "@/lib/session";
+import "@fontsource/arimo/400.css";
+import "@fontsource/arimo/400-italic.css";
+import "@fontsource/arimo/700.css";
+import "@fontsource/arimo/700-italic.css";
+import "@fontsource/tinos/400.css";
+import "@fontsource/tinos/400-italic.css";
+import "@fontsource/tinos/700.css";
+import "@fontsource/tinos/700-italic.css";
 import "./print.css";
 
 export const metadata: Metadata = { title: "Impressão" };
@@ -20,9 +30,11 @@ export default async function ImprimirProvaPage({ params, searchParams }: PagePr
   const versions = examVersions(e);
   const isKey = sp.tipo === "gabarito";
   const isPdf = sp.pdf === "1";
+  const fontFamily = PRINT_FONTS[isFontFamily(e.fontFamily) ? e.fontFamily : DEFAULT_FONT_FAMILY];
+  const fontSize = (FONT_SIZES as readonly number[]).includes(e.fontSize) ? e.fontSize : DEFAULT_FONT_SIZE;
 
   return (
-    <div className="pe-root">
+    <div className="pe-root" style={{ fontFamily, fontSize: `${fontSize}pt` }}>
       {!isPdf && (
         <p className="pe-toolbar">
           Pré-visualização {isKey ? "do gabarito" : `da prova (${versions.length === 1 ? "1 versão" : `${versions.length} versões`})`}. O PDF

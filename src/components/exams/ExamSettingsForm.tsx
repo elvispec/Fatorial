@@ -2,7 +2,18 @@
 
 import { useState, useTransition } from "react";
 import { saveExam } from "@/lib/exams/actions";
-import { MAX_VERSIONS } from "@/lib/exams/constants";
+import {
+  DEFAULT_FONT_FAMILY,
+  FONT_FAMILIES,
+  FONT_SIZES,
+  HEADER_MODE_HINTS,
+  HEADER_MODES,
+  MAX_VERSIONS,
+  isFontFamily,
+  isHeaderMode,
+  type FontFamily,
+  type HeaderMode,
+} from "@/lib/exams/constants";
 
 export type ExamSettingsValues = {
   title: string;
@@ -15,6 +26,9 @@ export type ExamSettingsValues = {
   versionCount: number;
   shuffleQuestions: boolean;
   shuffleAlternatives: boolean;
+  fontFamily: string;
+  fontSize: number;
+  headerMode: string;
 };
 
 const inputCls =
@@ -40,6 +54,9 @@ export function ExamSettingsForm({
     versionCount: String(initial.versionCount),
     shuffleQuestions: initial.shuffleQuestions,
     shuffleAlternatives: initial.shuffleAlternatives,
+    fontFamily: isFontFamily(initial.fontFamily) ? initial.fontFamily : DEFAULT_FONT_FAMILY,
+    fontSize: String(initial.fontSize),
+    headerMode: isHeaderMode(initial.headerMode) ? initial.headerMode : ("completo" as HeaderMode),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
@@ -62,6 +79,9 @@ export function ExamSettingsForm({
         versionCount: Number(v.versionCount),
         shuffleQuestions: v.shuffleQuestions,
         shuffleAlternatives: v.shuffleAlternatives,
+        fontFamily: v.fontFamily,
+        fontSize: Number(v.fontSize),
+        headerMode: v.headerMode,
       });
       if (res && !res.ok) {
         setErrors(res.errors);
@@ -148,6 +168,42 @@ export function ExamSettingsForm({
             <span className="block text-xs text-slate-500">Alternativas marcadas com posição fixa não mudam de lugar.</span>
           </span>
         </label>
+        <div>
+          <label htmlFor="fontFamily" className="mb-1 block text-sm text-slate-600">Fonte do PDF</label>
+          <select id="fontFamily" value={v.fontFamily} onChange={(e) => set("fontFamily", e.target.value as FontFamily)} className={inputCls}>
+            {Object.entries(FONT_FAMILIES).map(([k, label]) => (
+              <option key={k} value={k}>{label}</option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-slate-500">
+            No PDF usamos Arimo e Tinos, versões gratuitas com as mesmas medidas de Arial e Times New Roman. As fórmulas
+            mantêm a fonte própria do LaTeX.
+          </p>
+          {err("fontFamily")}
+        </div>
+        <div>
+          <label htmlFor="fontSize" className="mb-1 block text-sm text-slate-600">Tamanho da fonte</label>
+          <select id="fontSize" value={v.fontSize} onChange={(e) => set("fontSize", e.target.value)} className={inputCls}>
+            {FONT_SIZES.map((n) => (
+              <option key={n} value={String(n)}>{n} pt</option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-slate-500">Vale para o texto da prova; títulos e fórmulas acompanham.</p>
+          {err("fontSize")}
+        </div>
+        <div className="sm:col-span-2">
+          <span className="mb-1 block text-sm text-slate-600">Cabeçalho</span>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(HEADER_MODES) as HeaderMode[]).map((m) => (
+              <label key={m} className={`cursor-pointer rounded-md border px-3 py-2 text-sm ${v.headerMode === m ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-slate-300 bg-white"}`}>
+                <input type="radio" name="headerMode" className="sr-only" checked={v.headerMode === m} onChange={() => set("headerMode", m)} />
+                {HEADER_MODES[m]}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">{HEADER_MODE_HINTS[v.headerMode]}</p>
+          {err("headerMode")}
+        </div>
       </fieldset>
 
       <div className="flex items-center justify-end gap-3">
