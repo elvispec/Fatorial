@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
+import { MAX_EXAM_QUESTIONS } from "./constants";
 import * as data from "./data";
 import { validateExamPage, validateExamSettings } from "./validation";
 
@@ -25,10 +26,16 @@ export async function saveExam(id: string | null, input: unknown): Promise<ExamS
   redirect(`/provas/${newId}`);
 }
 
-export async function addQuestionsAction(examId: string, questionIds: string[]) {
+/** Devolve uma mensagem quando parte das questões não coube (limite de questões por prova). */
+export async function addQuestionsAction(examId: string, questionIds: string[]): Promise<string | null> {
   const user = await requireUser();
-  await data.addQuestions(user.id, examId, questionIds);
+  const res = await data.addQuestions(user.id, examId, questionIds);
   revalidatePath(`/provas/${examId}`);
+  if (!res || res.skipped === 0) return null;
+  const limit = `A prova chegou ao limite de ${MAX_EXAM_QUESTIONS} questões`;
+  return res.added === 0
+    ? `${limit}. Remova alguma para adicionar outra.`
+    : `${limit}: ${res.added === 1 ? "entrou 1 questão" : `entraram ${res.added} questões`} e ${res.skipped === 1 ? "1 ficou" : `${res.skipped} ficaram`} de fora.`;
 }
 
 export async function removeQuestionAction(examId: string, questionId: string) {

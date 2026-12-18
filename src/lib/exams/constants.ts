@@ -27,9 +27,24 @@ export const HEADER_MODES = {
 } as const;
 export type HeaderMode = keyof typeof HEADER_MODES;
 export const HEADER_MODE_HINTS: Record<HeaderMode, string> = {
-  completo: "Título, dados da prova, campos de nome, número e turma, versão e espaço do QR Code.",
-  titulo: "Título, dados da prova e versão, sem campos para o aluno e sem QR Code.",
+  completo: "Título, dados da prova, campos de nome, número e turma, e a versão.",
+  titulo: "Título, dados da prova e versão, sem campos para o aluno.",
   nenhum: "Nada no topo. A versão (A, B…) continua no rodapé.",
+};
+
+/** Limite de questões por prova (cabe numa folha de respostas). */
+export const MAX_EXAM_QUESTIONS = 90;
+
+export const ANSWER_SHEET_MODES = {
+  inicio: "No início",
+  fim: "No fim",
+  nenhuma: "Sem folha",
+} as const;
+export type AnswerSheetMode = keyof typeof ANSWER_SHEET_MODES;
+export const ANSWER_SHEET_HINTS: Record<AnswerSheetMode, string> = {
+  inicio: "Primeira folha de cada versão, com o QR Code e as bolinhas para a correção automática.",
+  fim: "Última folha de cada versão, para o aluno destacar e entregar.",
+  nenhuma: "Sem folha de respostas (e sem QR Code). Útil para listas de exercícios.",
 };
 
 export const PAGE_PLACEMENTS = {
@@ -44,3 +59,5 @@ export const isFontFamily = (v: unknown): v is FontFamily => typeof v === "strin
 export const isHeaderMode = (v: unknown): v is HeaderMode => typeof v === "string" && Object.hasOwn(HEADER_MODES, v);
 export const isPagePlacement = (v: unknown): v is PagePlacement =>
   typeof v === "string" && Object.hasOwn(PAGE_PLACEMENTS, v);
+export const isAnswerSheetMode = (v: unknown): v is AnswerSheetMode =>
+  typeof v === "string" && Object.hasOwn(ANSWER_SHEET_MODES, v);

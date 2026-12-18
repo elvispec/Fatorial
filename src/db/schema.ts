@@ -11,8 +11,10 @@ import {
   smallint,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { PrintSnapshot } from "@/lib/exams/print-snapshot";
 import type { RichDoc } from "@/lib/rich-text/types";
 import { user } from "./auth-schema";
 
@@ -103,6 +105,10 @@ export const exam = pgTable(
     fontSize: smallint("font_size").notNull().default(11),
     /** Cabeçalho: "completo", "titulo" (só título e dados) ou "nenhum". */
     headerMode: text("header_mode").notNull().default("completo"),
+    /** Folha de respostas: "inicio" ou "fim" de cada versão, ou "nenhuma". */
+    answerSheet: text("answer_sheet").notNull().default("inicio"),
+    /** Impressão frente e verso: verso da folha de respostas em branco e cada versão começando em folha nova. */
+    duplex: boolean("duplex").notNull().default(true),
     /** Semente do sorteio: o mesmo valor gera sempre as mesmas versões. */
     seed: integer("seed").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -149,6 +155,27 @@ export const examPage = pgTable(
   (t) => [index("exam_page_exam_idx").on(t.examId, t.placement, t.position)],
 );
 
+/**
+ * Gabarito "congelado" de cada impressão com folha de respostas. O QR Code da folha leva o código
+ * curto; na correção, ele aponta para o gabarito que valia quando a folha foi impressa, mesmo que a
+ * prova mude depois. Impressões iguais reaproveitam o mesmo registro (mesmo hash).
+ */
+export const examPrint = pgTable(
+  "exam_print",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: uuid("exam_id")
+      .notNull()
+      .references(() => exam.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    keyHash: text("key_hash").notNull(),
+    layoutVersion: smallint("layout_version").notNull(),
+    snapshot: jsonb("snapshot").$type<PrintSnapshot>().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("exam_print_code_idx").on(t.code), uniqueIndex("exam_print_exam_hash_idx").on(t.examId, t.keyHash)],
+);
+
 /** Imagens enviadas pelo professor. Ficam no próprio Postgres por simplicidade. */
 export const image = pgTable(
   "image",
@@ -181,6 +208,10 @@ export const examRelations = relations(exam, ({ many }) => ({
 
 export const examPageRelations = relations(examPage, ({ one }) => ({
   exam: one(exam, { fields: [examPage.examId], references: [exam.id] }),
+}));
+
+export const examPrintRelations = relations(examPrint, ({ one }) => ({
+  exam: one(exam, { fields: [examPrint.examId], references: [exam.id] }),
 }));
 
 export const examQuestionRelations = relations(examQuestion, ({ one }) => ({

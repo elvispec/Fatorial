@@ -29,17 +29,40 @@ export function MoveRemoveButtons({ examId, questionId, isFirst, isLast }: { exa
   );
 }
 
-export function AddButton({ examId, questionIds, label }: { examId: string; questionIds: string[]; label: string }) {
+export function AddButton({
+  examId,
+  questionIds,
+  label,
+  disabled = false,
+}: {
+  examId: string;
+  questionIds: string[];
+  label: string;
+  /** A prova já está no limite de questões. */
+  disabled?: boolean;
+}) {
   const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
   return (
-    <button
-      type="button"
-      disabled={pending || questionIds.length === 0}
-      onClick={() => start(() => addQuestionsAction(examId, questionIds))}
-      className="shrink-0 rounded-md border border-indigo-300 bg-white px-3 py-1 text-sm text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
-    >
-      {pending ? "Adicionando…" : label}
-    </button>
+    <span className="flex shrink-0 flex-col items-end gap-1">
+      <button
+        type="button"
+        disabled={pending || disabled || questionIds.length === 0}
+        onClick={() =>
+          start(async () => {
+            setMessage(await addQuestionsAction(examId, questionIds));
+          })
+        }
+        className="shrink-0 rounded-md border border-indigo-300 bg-white px-3 py-1 text-sm text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+      >
+        {pending ? "Adicionando…" : label}
+      </button>
+      {message && (
+        <span role="status" className="max-w-64 text-right text-xs text-amber-800">
+          {message}
+        </span>
+      )}
+    </span>
   );
 }
 

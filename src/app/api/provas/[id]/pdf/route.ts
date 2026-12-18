@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { examVersions, getExam } from "@/lib/exams/data";
+import { getExam } from "@/lib/exams/data";
 import { renderPdf } from "@/lib/pdf/render";
 
 // Gerar o PDF abre um Chrome: pode levar alguns segundos, mais na primeira vez.
@@ -31,13 +31,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/provas/[id]/
   if (isKey) target.searchParams.set("tipo", "gabarito");
 
   try {
-    const pdf = await renderPdf({
-      url: target.toString(),
-      cookie: request.headers.get("cookie") ?? "",
-      footerLabels: isKey
-        ? [`Gabarito · ${e.title}`]
-        : examVersions(e).map((v) => (e.versionCount > 1 ? `${e.title} · Versão ${v.label}` : e.title)),
-    });
+    const pdf = await renderPdf({ url: target.toString(), cookie: request.headers.get("cookie") ?? "" });
     const name = `${fileSlug(e.title)}${isKey ? "-gabarito" : ""}.pdf`;
     return new Response(new Uint8Array(pdf), {
       headers: {

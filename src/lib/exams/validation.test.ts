@@ -11,6 +11,8 @@ const base = {
   fontFamily: "times",
   fontSize: 12,
   headerMode: "titulo",
+  answerSheet: "fim",
+  duplex: false,
 };
 
 test("aceita fonte, tamanho e cabeçalho válidos", () => {
@@ -33,6 +35,22 @@ test("recusa fonte, tamanho ou cabeçalho fora da lista", () => {
   }
   const half = validateExamSettings({ ...base, fontSize: 10.5 });
   assert.equal(half.ok, false);
+});
+
+test("folha de respostas: aceita início, fim ou sem folha; recusa o resto", () => {
+  const r = validateExamSettings(base);
+  assert.equal(r.ok, true);
+  if (r.ok) {
+    assert.equal(r.data.answerSheet, "fim");
+    assert.equal(r.data.duplex, false);
+  }
+  for (const answerSheet of ["meio", "constructor", "", null]) {
+    const bad = validateExamSettings({ ...base, answerSheet });
+    assert.equal(bad.ok, false, String(answerSheet));
+    if (!bad.ok) assert.ok(bad.errors.answerSheet);
+  }
+  const noDuplex = validateExamSettings({ ...base, duplex: "sim" });
+  assert.equal(noDuplex.ok, false);
 });
 
 test("página extra: exige lugar válido e conteúdo não vazio", () => {

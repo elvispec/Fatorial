@@ -5,7 +5,8 @@ import { DeleteExamButton, ReshuffleButton } from "@/components/exams/ExamAction
 import { AddButton, ExtraPageButtons, MoveRemoveButtons } from "@/components/exams/ExamQuestionControls";
 import { ExamSettingsForm } from "@/components/exams/ExamSettingsForm";
 import { QuestionMeta } from "@/components/questions/QuestionMeta";
-import { MAX_EXTRA_PAGES } from "@/lib/exams/constants";
+import { answerSheetPlacement } from "@/lib/exams/answer-sheet";
+import { MAX_EXAM_QUESTIONS, MAX_EXTRA_PAGES } from "@/lib/exams/constants";
 import { examVersions, getExam, type ExtraPage } from "@/lib/exams/data";
 import { QUESTION_TYPES } from "@/lib/questions/constants";
 import { getFacets, listQuestions } from "@/lib/questions/data";
@@ -36,6 +37,15 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
   const available = bank.rows.filter((q) => !inExam.has(q.id));
   const versions = e.questions.length ? examVersions(e) : [];
   const hasMc = e.questions.some((q) => q.type === "multipla_escolha");
+  const isFull = e.questions.length >= MAX_EXAM_QUESTIONS;
+  const sheet = answerSheetPlacement(e);
+  const sheetNote = sheet.at
+    ? `Folha de respostas ${sheet.at === "inicio" ? "no início" : "no fim"} de cada versão, com QR Code e bolinhas para a correção automática${e.duplex ? "; verso em branco para impressão frente e verso" : ""}.`
+    : {
+        opcao: "Sem folha de respostas (opção escolhida em Dados e configuração).",
+        limite: `Sem folha de respostas: a prova passou de ${MAX_EXAM_QUESTIONS} questões.`,
+        "sem-multipla-escolha": "Sem folha de respostas: a prova não tem questões de múltipla escolha.",
+      }[sheet.reason];
 
   const pageHref = (p: number) => {
     const ps = new URLSearchParams();
@@ -72,7 +82,7 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
             </Link>
             {(e.shuffleQuestions || e.shuffleAlternatives) && <ReshuffleButton examId={e.id} />}
             <span className="basis-full text-xs text-indigo-900/70">
-              O PDF é montado na hora e pode levar alguns segundos (mais com muitas versões).
+              {sheetNote} O PDF é montado na hora e pode levar alguns segundos (mais com muitas versões).
             </span>
           </>
         )}
@@ -80,7 +90,10 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">
-          Questões da prova <span className="text-sm font-normal text-slate-500">({e.questions.length})</span>
+          Questões da prova{" "}
+          <span className="text-sm font-normal text-slate-500">
+            ({e.questions.length} de até {MAX_EXAM_QUESTIONS})
+          </span>
         </h2>
         {e.questions.length === 0 ? (
           <p className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
@@ -180,6 +193,12 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
 
       <section id="adicionar">
         <h2 className="mb-3 text-lg font-semibold">Adicionar questões do banco</h2>
+        {isFull && (
+          <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            A prova chegou ao limite de {MAX_EXAM_QUESTIONS} questões (o que cabe numa folha de respostas). Remova alguma
+            para adicionar outra.
+          </p>
+        )}
         <form method="get" action={`/provas/${e.id}#adicionar`} className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
           <input name="q" defaultValue={filters.q} placeholder="Buscar…" className="min-w-48 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm" />
           <select name="tipo" defaultValue={filters.type} className={selectCls} aria-label="Tipo">
@@ -203,7 +222,7 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
         ) : (
           <>
             <div className="mb-2 flex justify-end">
-              <AddButton examId={e.id} questionIds={available.map((q) => q.id)} label={`Adicionar as ${available.length} desta página`} />
+              <AddButton examId={e.id} questionIds={available.map((q) => q.id)} label={`Adicionar as ${available.length} desta página`} disabled={isFull} />
             </div>
             <ul className="space-y-2">
               {available.map((q) => (
@@ -212,7 +231,7 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
                     <div className="mb-1"><QuestionMeta q={q} /></div>
                     <div className="max-h-24 overflow-hidden text-sm"><RichContent doc={q.statement} /></div>
                   </div>
-                  <AddButton examId={e.id} questionIds={[q.id]} label="Adicionar" />
+                  <AddButton examId={e.id} questionIds={[q.id]} label="Adicionar" disabled={isFull} />
                 </li>
               ))}
             </ul>
@@ -246,6 +265,8 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
             fontFamily: e.fontFamily,
             fontSize: e.fontSize,
             headerMode: e.headerMode,
+            answerSheet: e.answerSheet,
+            duplex: e.duplex,
           }}
         />
       </section>

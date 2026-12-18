@@ -35,21 +35,17 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
+/** Tamanho A4 em pontos (unidade do PDF), para as páginas em branco. */
+const A4: [number, number] = [595.28, 841.89];
+
 /**
  * Abre uma página do próprio app num Chrome embutido, com o cookie de login de quem pediu,
- * e imprime em PDF (A4). Cada ".pe-sheet" da página vira uma parte com numeração própria
- * no rodapé (ex.: "Versão B · Página 1 de 2"), e as partes são unidas num único arquivo.
+ * e imprime em PDF (A4). Cada elemento com data-pdf-part vira uma parte com numeração própria
+ * no rodapé (o texto vem de data-footer; vazio = sem rodapé), e as partes são unidas num único
+ * arquivo. Se a página tem data-duplex="1", cada parte que termina em página ímpar ganha uma página
+ * em branco: na impressão frente e verso, toda parte começa numa folha nova.
  */
-export async function renderPdf({
-  url,
-  cookie,
-  footerLabels,
-}: {
-  url: string;
-  cookie: string;
-  /** Um rótulo de rodapé por parte (".pe-sheet"), na ordem da página. */
-  footerLabels: string[];
-}) {
+export async function renderPdf({ url, cookie }: { url: string; cookie: string }) {
   const browser = await launch();
   try {
     const page = await browser.newPage();
@@ -58,25 +54,32 @@ export async function renderPdf({
     if (!res || !res.ok()) throw new Error(`A página de impressão respondeu ${res?.status() ?? "sem resposta"}.`);
     await page.evaluate(() => document.fonts.ready);
 
-    const sheetCount = await page.evaluate(() => document.querySelectorAll(".pe-sheet").length);
+    const { footers, duplex } = await page.evaluate(() => ({
+      footers: Array.from(document.querySelectorAll<HTMLElement>("[data-pdf-part]"), (el) => el.dataset.footer ?? ""),
+      duplex: document.querySelector("[data-duplex='1']") !== null,
+    }));
+    if (footers.length === 0) throw new Error("A página de impressão não tem partes para o PDF.");
+
     const merged = await PDFDocument.create();
-    for (let i = 0; i < sheetCount; i++) {
+    for (let i = 0; i < footers.length; i++) {
       await page.evaluate((only) => {
-        document.querySelectorAll<HTMLElement>(".pe-sheet").forEach((el, k) => {
+        document.querySelectorAll<HTMLElement>("[data-pdf-part]").forEach((el, k) => {
           el.style.display = k === only ? "" : "none";
         });
       }, i);
+      const footer = footers[i];
       const part = await page.pdf({
         format: "A4",
         printBackground: true,
         preferCSSPageSize: true,
-        displayHeaderFooter: true,
+        displayHeaderFooter: footer !== "",
         headerTemplate: "<span></span>",
-        footerTemplate: `<div style="width:100%;font-size:8px;color:#64748b;padding:0 13mm;display:flex;justify-content:space-between;font-family:sans-serif"><span>${escapeHtml(footerLabels[i] ?? "")}</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>`,
+        footerTemplate: `<div style="width:100%;font-size:8px;color:#64748b;padding:0 13mm;display:flex;justify-content:space-between;font-family:sans-serif"><span>${escapeHtml(footer)}</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>`,
       });
       const doc = await PDFDocument.load(part);
       const pages = await merged.copyPages(doc, doc.getPageIndices());
       pages.forEach((p) => merged.addPage(p));
+      if (duplex && pages.length % 2 === 1) merged.addPage(A4);
     }
     return await merged.save();
   } finally {

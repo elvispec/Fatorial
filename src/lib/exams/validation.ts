@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { isDocEmpty, sanitizeDoc } from "@/lib/rich-text/sanitize";
 import {
+  ANSWER_SHEET_MODES,
   FONT_FAMILIES,
   FONT_SIZES,
   HEADER_MODES,
   MAX_VERSIONS,
   isPagePlacement,
+  type AnswerSheetMode,
   type FontFamily,
   type HeaderMode,
 } from "./constants";
@@ -51,6 +53,10 @@ export const examSettingsSchema = z.object({
     .int("Tamanho de fonte inválido.")
     .refine((n) => (FONT_SIZES as readonly number[]).includes(n), `Use um tamanho de ${FONT_SIZES[0]} a ${FONT_SIZES.at(-1)}.`),
   headerMode: z.enum(Object.keys(HEADER_MODES) as [HeaderMode, ...HeaderMode[]], { error: "Escolha o tipo de cabeçalho." }),
+  answerSheet: z.enum(Object.keys(ANSWER_SHEET_MODES) as [AnswerSheetMode, ...AnswerSheetMode[]], {
+    error: "Escolha onde fica a folha de respostas.",
+  }),
+  duplex: z.boolean(),
 });
 
 export type ExamSettings = z.output<typeof examSettingsSchema>;

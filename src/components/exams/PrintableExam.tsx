@@ -1,7 +1,9 @@
+import { Fragment } from "react";
 import { altLetter } from "@/lib/questions/constants";
 import type { ExamQuestion, ExamWithQuestions, ExtraPage } from "@/lib/exams/data";
 import type { ExamVersion } from "@/lib/exams/shuffle";
 import { RichContent } from "@/lib/rich-text/render";
+import { AnswerSheet } from "./AnswerSheet";
 
 type Alt = ExamQuestion["alternatives"][number];
 type Version = ExamVersion<ExamQuestion, Alt>;
@@ -42,12 +44,6 @@ function Header({ exam, version }: { exam: ExamWithQuestions; version: Version |
           </div>
         )}
       </div>
-      {/* Espaço reservado para o QR Code da correção automática (etapa 5). */}
-      {full && (
-        <div className="pe-qr" aria-label="Espaço reservado para o QR Code">
-          QR Code
-        </div>
-      )}
     </header>
   );
 }
@@ -88,31 +84,70 @@ function Question({ item }: { item: Version["items"][number] }) {
   );
 }
 
-export function PrintableExam({ exam, versions }: { exam: ExamWithQuestions; versions: Version[] }) {
+/**
+ * Prova de cada versão. Cada parte (folha de respostas, caderno de questões) é uma ".pe-sheet" com
+ * data-pdf-part: no PDF, cada parte é impressa separadamente, com o rodapé de data-footer (vazio = sem
+ * rodapé) e, na impressão frente e verso, completada com uma página em branco quando termina em página ímpar.
+ */
+export function PrintableExam({
+  exam,
+  versions,
+  sheet,
+}: {
+  exam: ExamWithQuestions;
+  versions: Version[];
+  /** Folha de respostas: onde fica e o código da impressão (vai no QR Code); null = sem folha. */
+  sheet: { at: "inicio" | "fim"; printCode: string } | null;
+}) {
   const hasStart = exam.startPages.length > 0;
   const bodyClass = ["pe-body", exam.columns === 2 && "pe-two-columns", hasStart && "pe-page-break"].filter(Boolean).join(" ");
+  const showVersion = versions.length > 1;
+  const sheetDetails = [exam.subject, exam.className && `Turma ${exam.className}`, fmtDate(exam.examDate)].filter(
+    (d): d is string => !!d,
+  );
   return (
     <>
-      {versions.map((v) => (
-        <section key={v.label} className="pe-sheet">
-          <Header exam={exam} version={versions.length > 1 ? v : null} />
-          {exam.instructions && <div className="pe-instructions">{exam.instructions}</div>}
-          <ExtraPages pages={exam.startPages} breakBeforeFirst={false} />
-          <div className={bodyClass}>
-            {v.items.map((it) => (
-              <Question key={it.question.id} item={it} />
-            ))}
-          </div>
-          <ExtraPages pages={exam.endPages} breakBeforeFirst />
-        </section>
-      ))}
+      {versions.map((v) => {
+        const answerSheet = sheet && (
+          <section className="pe-sheet pe-as-sheet" data-pdf-part="" data-footer="">
+            <AnswerSheet
+              title={exam.title}
+              details={sheetDetails}
+              versionLabel={v.label}
+              showVersion={showVersion}
+              printCode={sheet.printCode}
+              questions={v.items.map((it) => ({
+                number: it.number,
+                alternatives: it.question.type === "multipla_escolha" ? it.alternatives.length : null,
+              }))}
+            />
+          </section>
+        );
+        return (
+          <Fragment key={v.label}>
+            {sheet?.at === "inicio" && answerSheet}
+            <section className="pe-sheet" data-pdf-part="" data-footer={showVersion ? `${exam.title} · Versão ${v.label}` : exam.title}>
+              <Header exam={exam} version={showVersion ? v : null} />
+              {exam.instructions && <div className="pe-instructions">{exam.instructions}</div>}
+              <ExtraPages pages={exam.startPages} breakBeforeFirst={false} />
+              <div className={bodyClass}>
+                {v.items.map((it) => (
+                  <Question key={it.question.id} item={it} />
+                ))}
+              </div>
+              <ExtraPages pages={exam.endPages} breakBeforeFirst />
+            </section>
+            {sheet?.at === "fim" && answerSheet}
+          </Fragment>
+        );
+      })}
     </>
   );
 }
 
 export function PrintableAnswerKey({ exam, versions }: { exam: ExamWithQuestions; versions: Version[] }) {
   return (
-    <section className="pe-sheet pe-key-sheet">
+    <section className="pe-sheet pe-key-sheet" data-pdf-part="" data-footer={`Gabarito · ${exam.title}`}>
       <header className="pe-key-header">
         <h1 className="pe-title">Gabarito · {exam.title}</h1>
         <p className="pe-details">
