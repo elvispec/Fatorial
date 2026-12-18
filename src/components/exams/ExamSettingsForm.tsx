@@ -3,14 +3,19 @@
 import { useState, useTransition } from "react";
 import { saveExam } from "@/lib/exams/actions";
 import {
+  ANSWER_SHEET_HINTS,
+  ANSWER_SHEET_MODES,
   DEFAULT_FONT_FAMILY,
   FONT_FAMILIES,
   FONT_SIZES,
   HEADER_MODE_HINTS,
   HEADER_MODES,
+  MAX_EXAM_QUESTIONS,
   MAX_VERSIONS,
+  isAnswerSheetMode,
   isFontFamily,
   isHeaderMode,
+  type AnswerSheetMode,
   type FontFamily,
   type HeaderMode,
 } from "@/lib/exams/constants";
@@ -29,6 +34,8 @@ export type ExamSettingsValues = {
   fontFamily: string;
   fontSize: number;
   headerMode: string;
+  answerSheet: string;
+  duplex: boolean;
 };
 
 const inputCls =
@@ -57,6 +64,8 @@ export function ExamSettingsForm({
     fontFamily: isFontFamily(initial.fontFamily) ? initial.fontFamily : DEFAULT_FONT_FAMILY,
     fontSize: String(initial.fontSize),
     headerMode: isHeaderMode(initial.headerMode) ? initial.headerMode : ("completo" as HeaderMode),
+    answerSheet: isAnswerSheetMode(initial.answerSheet) ? initial.answerSheet : ("inicio" as AnswerSheetMode),
+    duplex: initial.duplex,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
@@ -82,6 +91,8 @@ export function ExamSettingsForm({
         fontFamily: v.fontFamily,
         fontSize: Number(v.fontSize),
         headerMode: v.headerMode,
+        answerSheet: v.answerSheet,
+        duplex: v.duplex,
       });
       if (res && !res.ok) {
         setErrors(res.errors);
@@ -204,6 +215,37 @@ export function ExamSettingsForm({
           <p className="mt-1 text-xs text-slate-500">{HEADER_MODE_HINTS[v.headerMode]}</p>
           {err("headerMode")}
         </div>
+      </fieldset>
+
+      <fieldset className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+        <legend className="px-1 text-sm font-semibold text-slate-700">Folha de respostas</legend>
+        <div className="sm:col-span-2">
+          <span className="mb-1 block text-sm text-slate-600">Onde fica a folha de respostas</span>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(ANSWER_SHEET_MODES) as AnswerSheetMode[]).map((m) => (
+              <label key={m} className={`cursor-pointer rounded-md border px-3 py-2 text-sm ${v.answerSheet === m ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-slate-300 bg-white"}`}>
+                <input type="radio" name="answerSheet" className="sr-only" checked={v.answerSheet === m} onChange={() => set("answerSheet", m)} />
+                {ANSWER_SHEET_MODES[m]}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {ANSWER_SHEET_HINTS[v.answerSheet]}
+            {v.answerSheet !== "nenhuma" &&
+              ` Tem uma linha por questão (até ${MAX_EXAM_QUESTIONS}); as discursivas aparecem sem bolinhas. Só sai se a prova tiver alguma questão de múltipla escolha.`}
+          </p>
+          {err("answerSheet")}
+        </div>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" className="mt-0.5" checked={v.duplex} onChange={(e) => set("duplex", e.target.checked)} />
+          <span>
+            Impressão frente e verso
+            <span className="block text-xs text-slate-500">
+              O PDF ganha páginas em branco onde for preciso: o verso da folha de respostas fica em branco e cada versão
+              começa numa folha nova. Desmarque se for imprimir só na frente.
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <div className="flex items-center justify-end gap-3">

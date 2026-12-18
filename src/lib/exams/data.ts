@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { alternative, exam, examPage, examQuestion, question } from "@/db/schema";
 import type { RichDoc } from "@/lib/rich-text/types";
-import { MAX_EXTRA_PAGES, newSeed, type PagePlacement } from "./constants";
+import { MAX_EXAM_QUESTIONS, MAX_EXTRA_PAGES, newSeed, type PagePlacement } from "./constants";
 import { buildVersions } from "./shuffle";
 import type { ExamSettings } from "./validation";
 
@@ -108,24 +108,39 @@ async function touch(examId: string) {
   await db.update(exam).set({ updatedAt: new Date() }).where(eq(exam.id, examId));
 }
 
-export async function addQuestions(ownerId: string, examId: string, questionIds: string[]) {
-  if (!(await ownsExam(ownerId, examId))) return false;
-  const ids = questionIds.filter(isUuid);
-  if (!ids.length) return true;
+export type AddQuestionsResult = { added: number; skipped: number } | null;
+
+/**
+ * Adiciona questões no fim da prova, até o limite de MAX_EXAM_QUESTIONS. As que não cabem ficam
+ * de fora (na ordem recebida) e são contadas em "skipped". Devolve null se a prova não é do professor.
+ */
+export async function addQuestions(ownerId: string, examId: string, questionIds: string[]): Promise<AddQuestionsResult> {
+  if (!(await ownsExam(ownerId, examId))) return null;
+  const ids = [...new Set(questionIds.filter(isUuid))];
+  if (!ids.length) return { added: 0, skipped: 0 };
   const owned = await db
     .select({ id: question.id })
     .from(question)
     .where(and(eq(question.ownerId, ownerId), inArray(question.id, ids)));
   const ownedSet = new Set(owned.map((q) => q.id));
-  const [{ last }] = await db
-    .select({ last: max(examQuestion.position) })
-    .from(examQuestion)
-    .where(eq(examQuestion.examId, examId));
-  let pos = (last ?? -1) + 1;
-  const rows = ids.filter((id) => ownedSet.has(id)).map((questionId) => ({ examId, questionId, position: pos++ }));
-  if (rows.length) await db.insert(examQuestion).values(rows).onConflictDoNothing();
-  await touch(examId);
-  return true;
+  const result = await db.transaction(async (tx) => {
+    // Trava a prova para que dois cliques ao mesmo tempo não passem do limite.
+    await tx.select({ id: exam.id }).from(exam).where(eq(exam.id, examId)).for("update");
+    const current = await tx
+      .select({ questionId: examQuestion.questionId, position: examQuestion.position })
+      .from(examQuestion)
+      .where(eq(examQuestion.examId, examId));
+    const inExam = new Set(current.map((c) => c.questionId));
+    const candidates = ids.filter((id) => ownedSet.has(id) && !inExam.has(id));
+    const room = Math.max(0, MAX_EXAM_QUESTIONS - current.length);
+    const accepted = candidates.slice(0, room);
+    let pos = Math.max(-1, ...current.map((c) => c.position)) + 1;
+    const rows = accepted.map((questionId) => ({ examId, questionId, position: pos++ }));
+    if (rows.length) await tx.insert(examQuestion).values(rows).onConflictDoNothing();
+    return { added: rows.length, skipped: candidates.length - rows.length };
+  });
+  if (result.added) await touch(examId);
+  return result;
 }
 
 export async function removeQuestion(ownerId: string, examId: string, questionId: string) {

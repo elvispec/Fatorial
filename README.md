@@ -10,6 +10,9 @@ Já disponível:
   alternativas, PDF unificado gerado no servidor (1 ou 2 colunas) e gabarito em PDF.
 - **Formatação do PDF**: fonte (Arial ou Times New Roman) e tamanho (9 a 13 pt) por prova, cabeçalho completo,
   só com o título ou sem cabeçalho, e páginas extras no início ou no fim (texto de apoio, imagens, glossário).
+- **Folha de respostas** (para a futura correção automática): no início ou no fim de cada versão (ou sem folha),
+  com QR Code, número da chamada e bolinhas para até 90 questões; opção de impressão frente e verso (verso da
+  folha em branco e cada versão começando numa folha nova).
 
 ## Tecnologias
 
@@ -83,7 +86,9 @@ src/
   lib/
     rich-text/                        formato do conteúdo, limpeza no servidor e renderização
     questions/                        validação, consultas e Server Actions
-    exams/                            provas: sorteio das versões (shuffle.ts), consultas e ações
+    exams/                            provas: sorteio das versões (shuffle.ts), consultas e ações;
+                                      gabarito guardado de cada impressão (print-snapshot.ts, prints.ts)
+    answer-sheet/                     geometria da folha de respostas (layout.ts) e QR Code (qr.ts)
     pdf/                              abre o Chrome e imprime a página em PDF; fontes da prova (fonts.ts)
   proxy.ts                            redireciona para /entrar quem não está logado
 drizzle/                              migrações SQL
@@ -106,14 +111,26 @@ continuam onde estavam); alternativas com "posição fixa" não mudam de lugar.
 ### Como o PDF é gerado
 
 A rota `api/provas/[id]/pdf` abre a página `imprimir/provas/[id]` num Chrome embutido, com o login de quem pediu,
-e imprime cada versão separadamente (para a numeração "Página X de Y" ser por versão). Depois junta tudo num
-único arquivo.
+e imprime cada parte separadamente: a folha de respostas e o caderno de questões de cada versão (para a
+numeração "Página X de Y" ser por versão; a folha de respostas sai sem rodapé). Depois junta tudo num único
+arquivo. Com "impressão frente e verso", cada parte que termina em página ímpar ganha uma página em branco.
 
 Arial e Times New Roman são da Microsoft e não existem no servidor. No lugar delas o PDF usa Arimo e Tinos
 (licença SIL OFL 1.1), que têm as mesmas medidas, a partir dos pacotes `@fontsource/arimo` e `@fontsource/tinos`.
 São as versões estáticas das fontes: com a versão variável, o Chrome embute a fonte no PDF como "Type 3".
 O tamanho escolhido vale para o texto; títulos, cabeçalho e fórmulas (KaTeX) acompanham na mesma proporção.
-O gabarito tem tamanho fixo. O espaço do QR Code no cabeçalho completo tem 3,5 cm.
+O gabarito e a folha de respostas têm fonte e tamanhos fixos.
+
+### Folha de respostas
+
+As posições da folha (quadrados dos cantos, QR Code, bolinhas) estão em milímetros em
+`src/lib/answer-sheet/layout.ts`, e o mesmo arquivo vai servir para a leitura na correção. Folhas já impressas
+dependem desses números: para mudar o desenho, crie uma nova versão do layout (`SHEET_LAYOUT_VERSION`).
+
+Ao gerar a folha, o gabarito de cada versão (ordem das questões, número de alternativas e resposta certa) é
+guardado na tabela `exam_print`, com um código de 8 letras. O QR Code leva esse código e a versão
+(ex.: `F1-K7Q2M9TB-B`). Assim a correção usa o gabarito que valia na impressão, mesmo que a prova mude depois.
+Impressões com o mesmo gabarito reaproveitam o código; "Sortear de novo" ou mudar questões gera outro.
 
 ## Limitações conhecidas
 
@@ -122,5 +139,6 @@ O gabarito tem tamanho fixo. O espaço do QR Code no cabeçalho completo tem 3,5
 - Não há confirmação de e-mail nem recuperação de senha (exigem um serviço de envio de e-mails).
 - Qualquer pessoa com o endereço do site consegue criar uma conta.
 - As versões são recalculadas a partir da prova atual: mudar questões ou alternativas depois de imprimir muda
-  o gabarito. Na etapa de correção por QR Code, a prova aplicada será "congelada".
-- Não há opção de página em branco entre versões para impressão frente e verso.
+  o gabarito em PDF. A folha de respostas já impressa continua ligada, pelo QR Code, ao gabarito da impressão.
+- Cada pré-visualização ou PDF com um gabarito novo guarda um registro em `exam_print` (os antigos não são apagados).
+- Ainda não há leitura das folhas (correção pela câmera ou por arquivo): é a próxima etapa.

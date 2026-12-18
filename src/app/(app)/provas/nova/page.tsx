@@ -31,6 +31,8 @@ export default async function NovaProvaPage() {
           fontFamily: DEFAULT_FONT_FAMILY,
           fontSize: DEFAULT_FONT_SIZE,
           headerMode: "completo",
+          answerSheet: "inicio",
+          duplex: true,
         }}
       />
     </div>
