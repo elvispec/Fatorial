@@ -8,13 +8,23 @@ export type PrintSnapshotItem = {
   alternatives: number | null;
   /** Posição da alternativa correta na versão (0 = A); null para discursiva. */
   correct: number | null;
+  /**
+   * Para cada posição da versão, o índice da alternativa na ordem original da questão (ex.: [2, 0, 1]
+   * = a letra A da versão é a 3ª alternativa original). Permite trocar a resposta certa depois de
+   * imprimir. Ausente nas impressões feitas antes de 19/12/2026.
+   */
+  order?: number[];
 };
 
 export type PrintSnapshot = { versions: { label: string; items: PrintSnapshotItem[] }[] };
 
 type VersionLike = {
   label: string;
-  items: { number: number; question: { id: string; type: string }; alternatives: { isCorrect: boolean }[] }[];
+  items: {
+    number: number;
+    question: { id: string; type: string; alternatives: { id: string }[] };
+    alternatives: { id: string; isCorrect: boolean }[];
+  }[];
 };
 
 /** Tudo o que a correção precisa saber de cada versão: ordem, quantidade de bolinhas e resposta certa. */
@@ -25,12 +35,14 @@ export function buildPrintSnapshot(versions: VersionLike[]): PrintSnapshot {
       items: v.items.map((it) => {
         const isMc = it.question.type === "multipla_escolha";
         const correct = isMc ? it.alternatives.findIndex((a) => a.isCorrect) : -1;
-        return {
+        const item: PrintSnapshotItem = {
           number: it.number,
           questionId: it.question.id,
           alternatives: isMc ? it.alternatives.length : null,
           correct: correct >= 0 ? correct : null,
         };
+        if (isMc) item.order = it.alternatives.map((a) => it.question.alternatives.findIndex((o) => o.id === a.id));
+        return item;
       }),
     })),
   };
