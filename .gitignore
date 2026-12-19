@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# arquivos copiados de node_modules por scripts/copy-vendor.mjs
+/public/vendor/

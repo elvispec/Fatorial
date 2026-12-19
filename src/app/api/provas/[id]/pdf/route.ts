@@ -1,21 +1,10 @@
 import { auth } from "@/lib/auth";
 import { getExam } from "@/lib/exams/data";
+import { fileSlug } from "@/lib/files";
 import { renderPdf } from "@/lib/pdf/render";
 
 // Gerar o PDF abre um Chrome: pode levar alguns segundos, mais na primeira vez.
 export const maxDuration = 60;
-
-function fileSlug(s: string) {
-  return (
-    s
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-zA-Z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .toLowerCase()
-      .slice(0, 60) || "prova"
-  );
-}
 
 export async function GET(request: Request, ctx: RouteContext<"/api/provas/[id]/pdf">) {
   const session = await auth.api.getSession({ headers: request.headers });

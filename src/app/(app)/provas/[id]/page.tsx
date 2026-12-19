@@ -5,17 +5,21 @@ import { DeleteExamButton, ReshuffleButton } from "@/components/exams/ExamAction
 import { AddButton, ExtraPageButtons, MoveRemoveButtons } from "@/components/exams/ExamQuestionControls";
 import { ExamSettingsForm } from "@/components/exams/ExamSettingsForm";
 import { QuestionMeta } from "@/components/questions/QuestionMeta";
+import { ExamResults } from "@/components/results/ExamResults";
+import { KeyAdjustPanel } from "@/components/results/ResultsControls";
 import { answerSheetPlacement } from "@/lib/exams/answer-sheet";
 import { MAX_EXAM_QUESTIONS, MAX_EXTRA_PAGES } from "@/lib/exams/constants";
 import { examVersions, getExam, type ExtraPage } from "@/lib/exams/data";
 import { QUESTION_TYPES } from "@/lib/questions/constants";
 import { getFacets, listQuestions } from "@/lib/questions/data";
+import { adjustablePrints, describeAdjustments, listExamResults } from "@/lib/results/data";
 import { RichContent } from "@/lib/rich-text/render";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Prova" };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+const hasPrintedMc = (prints: Awaited<ReturnType<typeof adjustablePrints>>) => prints.some((p) => p.versions.some((v) => v.questions.length > 0));
 const selectCls = "rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
 
 export default async function ProvaPage({ params, searchParams }: PageProps<"/provas/[id]">) {
@@ -32,7 +36,13 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
     topic: one(sp.assunto),
     page: Number(one(sp.pagina)) || 1,
   };
-  const [bank, facets] = await Promise.all([listQuestions(user.id, filters), getFacets(user.id)]);
+  const [bank, facets, results, prints] = await Promise.all([
+    listQuestions(user.id, filters),
+    getFacets(user.id),
+    listExamResults(e),
+    adjustablePrints(e),
+  ]);
+  const adjustments = describeAdjustments(e);
   const inExam = new Set(e.questions.map((q) => q.id));
   const available = bank.rows.filter((q) => !inExam.has(q.id));
   const versions = e.questions.length ? examVersions(e) : [];
@@ -87,6 +97,8 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
           </>
         )}
       </section>
+
+      {results.length > 0 && <ExamResults examId={e.id} rows={results} />}
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">
@@ -165,7 +177,10 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
       {versions.length > 0 && hasMc && (
         <section>
           <h2 className="mb-1 text-lg font-semibold">Gabarito por versão</h2>
-          <p className="mb-3 text-sm text-slate-500">Só as questões de múltipla escolha. As discursivas aparecem com um traço.</p>
+          <p className="mb-3 text-sm text-slate-500">
+            Só as questões de múltipla escolha. As discursivas aparecem com um traço.
+            {adjustments.length > 0 && " Os ajustes feitos depois da impressão (abaixo) valem na correção, mas não mudam esta tabela nem o gabarito em PDF."}
+          </p>
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="text-sm">
               <thead>
@@ -188,6 +203,30 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {prints.length > 0 && hasPrintedMc(prints) && (
+        <section id="ajustar-gabarito" className="scroll-mt-4">
+          <details className="rounded-lg border border-slate-200 bg-white" open={adjustments.length > 0}>
+            <summary className="cursor-pointer px-4 py-3 text-lg font-semibold">
+              Ajustar gabarito depois de imprimir{" "}
+              {adjustments.length > 0 && (
+                <span className="text-sm font-normal text-amber-700">
+                  ({adjustments.length === 1 ? "1 ajuste valendo" : `${adjustments.length} ajustes valendo`})
+                </span>
+              )}
+            </summary>
+            <div className="space-y-3 border-t border-slate-100 p-4">
+              <p className="text-sm text-slate-600">
+                A correção usa o gabarito guardado na impressão. Se encontrar um erro depois de imprimir, troque a resposta certa ou
+                anule a questão aqui: o ajuste vale para todas as versões e os acertos das folhas já corrigidas são recalculados, sem
+                ler as folhas de novo. Questão anulada vale acerto para todos. Corrigir a questão no banco não muda a correção das
+                provas já impressas.
+              </p>
+              <KeyAdjustPanel examId={e.id} prints={prints} adjustments={adjustments} />
+            </div>
+          </details>
         </section>
       )}
 

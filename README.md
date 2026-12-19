@@ -10,9 +10,13 @@ Já disponível:
   alternativas, PDF unificado gerado no servidor (1 ou 2 colunas) e gabarito em PDF.
 - **Formatação do PDF**: fonte (Arial ou Times New Roman) e tamanho (9 a 13 pt) por prova, cabeçalho completo,
   só com o título ou sem cabeçalho, e páginas extras no início ou no fim (texto de apoio, imagens, glossário).
-- **Folha de respostas** (para a futura correção automática): no início ou no fim de cada versão (ou sem folha),
-  com QR Code, número da chamada e bolinhas para até 90 questões; opção de impressão frente e verso (verso da
-  folha em branco e cada versão começando numa folha nova).
+- **Folha de respostas**: no início ou no fim de cada versão (ou sem folha), com QR Code, número da chamada e
+  bolinhas para até 90 questões; opção de impressão frente e verso (verso da folha em branco e cada versão
+  começando numa folha nova).
+- **Corrigir provas** (parte 1, por arquivo): envio do PDF da copiadora ou de fotos (JPG/PNG), leitura das folhas
+  no próprio navegador, conferência do que foi lido (dúvidas destacadas, nº da chamada, turma opcional por lote),
+  aviso de folha repetida, resultados na página da prova com CSV, e troca da resposta certa ou anulação de uma
+  questão depois de imprimir, com recálculo.
 
 ## Tecnologias
 
@@ -62,7 +66,7 @@ No Windows sem `openssl`, qualquer texto longo e aleatório (32+ caracteres) ser
 | `npm run build:deploy` | aplica migrações e faz o build (para o Vercel) |
 | `npm run typecheck` | checagem de tipos |
 | `npm run lint` | ESLint |
-| `npm test` | testes automáticos (sorteio das versões e validação das provas) |
+| `npm test` | testes automáticos (sorteio, validação, leitura de folhas sintéticas, correção e CSV) |
 | `npm run db:generate` | gera migração depois de mudar `src/db/schema.ts` |
 | `npm run db:migrate` | aplica as migrações |
 | `npm run db:studio` | abre o Drizzle Studio para ver o banco |
@@ -75,13 +79,17 @@ src/
     (auth)/entrar, (auth)/cadastrar   telas de login e cadastro
     (app)/questoes/                   lista, nova, [id] (visualização) e [id]/editar
     (app)/provas/                     lista, nova, [id] (montagem da prova) e [id]/paginas (páginas extras)
+    (app)/corrigir                    aba "Corrigir provas" (envio, leitura e conferência das folhas)
     imprimir/provas/[id]              folha da prova e do gabarito (pré-visualização e base do PDF)
     api/provas/[id]/pdf               gera o PDF (prova ou ?tipo=gabarito)
+    api/provas/[id]/resultados        resultados da prova em CSV
     api/auth/[...all]                 rotas do Better Auth
     api/imagens                       envio (POST) e leitura (GET) de imagens
   components/
     editor/                           editor rico (Tiptap) e janela de fórmula (MathLive + LaTeX)
     questions/                        formulário, visualização e ações das questões
+    correction/                       aba Corrigir provas: lista de folhas e tela de conferência
+    results/                          seção Resultados e ajuste do gabarito (página da prova)
   db/                                 esquema do banco (auth-schema.ts é gerado pelo Better Auth)
   lib/
     rich-text/                        formato do conteúdo, limpeza no servidor e renderização
@@ -89,9 +97,14 @@ src/
     exams/                            provas: sorteio das versões (shuffle.ts), consultas e ações;
                                       gabarito guardado de cada impressão (print-snapshot.ts, prints.ts)
     answer-sheet/                     geometria da folha de respostas (layout.ts) e QR Code (qr.ts)
+    omr/                              leitura das folhas: cantos, endireitar, bolinhas (roda no navegador);
+                                      browser/ tem o worker, o PDF.js e a conversa com a página
+    correction/                       estado de cada folha na conferência (funções puras)
+    results/                          resultados salvos, gabarito valendo (key.ts), ajustes e CSV
     pdf/                              abre o Chrome e imprime a página em PDF; fontes da prova (fonts.ts)
   proxy.ts                            redireciona para /entrar quem não está logado
 drizzle/                              migrações SQL
+scripts/copy-vendor.mjs               copia o leitor de QR (zxing-wasm) e o worker do PDF.js para public/vendor
 ```
 
 ### Como o conteúdo das questões é guardado
@@ -124,15 +137,47 @@ O gabarito e a folha de respostas têm fonte e tamanhos fixos.
 ### Folha de respostas
 
 As posições da folha (quadrados dos cantos, QR Code, bolinhas) estão em milímetros em
-`src/lib/answer-sheet/layout.ts`, e o mesmo arquivo vai servir para a leitura na correção. Folhas já impressas
+`src/lib/answer-sheet/layout.ts`, e o mesmo arquivo serve para a leitura na correção. Folhas já impressas
 dependem desses números: para mudar o desenho, crie uma nova versão do layout (`SHEET_LAYOUT_VERSION`).
 
 Ao gerar a folha, o gabarito de cada versão (ordem das questões, número de alternativas e resposta certa) é
 guardado na tabela `exam_print`, com um código de 8 letras. O QR Code leva esse código e a versão
 (ex.: `F1-K7Q2M9TB-B`). Assim a correção usa o gabarito que valia na impressão, mesmo que a prova mude depois.
 Impressões com o mesmo gabarito reaproveitam o código; "Sortear de novo" ou mudar questões gera outro.
+Desde 19/12/2026 o gabarito guardado também tem a ordem das alternativas de cada versão (para trocar a resposta
+certa depois de imprimir); por isso as provas ganharam um código novo na primeira impressão depois dessa data.
+Folhas impressas antes continuam válidas.
+
+### Correção (aba "Corrigir provas")
+
+Tudo acontece no navegador do professor: as imagens não vão para o servidor, só os resultados conferidos.
+
+1. Cada arquivo vira imagens: páginas de PDF pelo [PDF.js](https://github.com/mozilla/pdf.js) e fotos pelo
+   próprio navegador, com no máximo 2400 pixels no lado maior.
+2. Num *web worker* (`src/lib/omr/browser/reader.worker.ts`), o QR Code é lido pelo
+   [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) e os 4 quadrados dos cantos são procurados perto de onde o
+   QR diz que estão (`locate.ts`). Sem QR legível, a folha é achada pelos quadrados e o lado de cima pelos
+   anéis impressos do nº da chamada; o professor digita o código impresso abaixo do QR.
+3. A folha é endireitada a 5 pixels por mm (`rectify.ts`) e cada linha de bolinhas é alinhada de novo, para
+   aguentar papel curvo (`marks.ts`). Cada bolinha é comparada com as vazias da mesma região: marcada, em branco,
+   duas marcas ou dúvida (marca fraca, rasura ou X). O que não for seguro vai para a conferência.
+4. A página mostra o que foi lido sobre a imagem endireitada; o professor resolve as dúvidas e salva.
+
+Os limites de "marcada" e "fraca" (`MARK_LEVEL`, `WEAK_LEVEL`) foram calibrados com folhas sintéticas
+(`src/lib/omr/testing/`) e ainda vão ser ajustados com folhas reais. Os arquivos do zxing-wasm e do PDF.js que o
+navegador baixa à parte ficam em `public/vendor` (copiados de `node_modules` por `scripts/copy-vendor.mjs` antes
+do `dev` e do `build`).
+
+Os resultados (tabela `exam_result`) guardam turma, nº da chamada, versão, as respostas lidas e o que foi ajustado
+à mão; os acertos são calculados na hora com o gabarito da impressão mais os ajustes da prova
+(`exam.key_adjustments`, por questão). Por isso trocar a resposta certa ou anular uma questão recalcula as
+folhas já corrigidas. Questão anulada vale acerto para todos e o total não muda.
 
 ## Limitações conhecidas
+
+- Correção: por enquanto só por arquivo (a câmera ao vivo vem na parte 2). A taxa de acerto da leitura ainda não
+  foi medida com folhas reais. Foto muito inclinada e sem QR legível pode não ser encontrada (o site avisa).
+  Fotos HEIC do iPhone dependem do navegador conseguir abrir. Salvar exige internet.
 
 - Imagens ficam no próprio Postgres (até 4 MB cada). Imagens removidas de uma questão continuam guardadas.
 - A habilidade da BNCC é conferida só pelo formato do código (ex.: `EF09MA06`, `EM13MAT101`), não pela lista oficial.

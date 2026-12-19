@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { PrintSnapshot } from "@/lib/exams/print-snapshot";
+import type { AnswerValue, KeyAdjustments } from "@/lib/results/key";
 import type { RichDoc } from "@/lib/rich-text/types";
 import { user } from "./auth-schema";
 
@@ -111,6 +112,8 @@ export const exam = pgTable(
     duplex: boolean("duplex").notNull().default(true),
     /** Semente do sorteio: o mesmo valor gera sempre as mesmas versões. */
     seed: integer("seed").notNull(),
+    /** Ajustes do gabarito depois da impressão (anular ou trocar a resposta certa), por questão. */
+    keyAdjustments: jsonb("key_adjustments").$type<KeyAdjustments>().notNull().default({}),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -176,6 +179,45 @@ export const examPrint = pgTable(
   (t) => [uniqueIndex("exam_print_code_idx").on(t.code), uniqueIndex("exam_print_exam_hash_idx").on(t.examId, t.keyHash)],
 );
 
+/**
+ * Folha corrigida: turma, nº da chamada, impressão e versão, e a resposta lida em cada questão.
+ * Os acertos não ficam guardados: são calculados com o gabarito da impressão e os ajustes da prova,
+ * para um ajuste feito depois valer também para as folhas já corrigidas. A imagem não é guardada.
+ */
+export const examResult = pgTable(
+  "exam_result",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: uuid("exam_id")
+      .notNull()
+      .references(() => exam.id, { onDelete: "cascade" }),
+    printId: uuid("print_id")
+      .notNull()
+      .references(() => examPrint.id, { onDelete: "cascade" }),
+    versionLabel: text("version_label").notNull(),
+    /** Turma informada na correção ("" quando não informada). */
+    className: text("class_name").notNull().default(""),
+    callNumber: smallint("call_number").notNull(),
+    /** Uma posição por questão, na ordem da versão: "A"–"F", "" em branco, "*" duas marcas, null discursiva. */
+    answers: jsonb("answers").$type<AnswerValue[]>().notNull(),
+    /** Questões (nº na versão) em que o professor mudou a leitura na conferência. */
+    adjusted: smallint("adjusted").array().notNull().default([]),
+    /** O professor digitou ou corrigiu o nº da chamada. */
+    callNumberAdjusted: boolean("call_number_adjusted").notNull().default(false),
+    /** "arquivo" ou "camera". */
+    source: text("source").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("exam_result_student_idx").on(t.examId, t.className, t.callNumber),
+    index("exam_result_print_idx").on(t.printId),
+  ],
+);
+
 /** Imagens enviadas pelo professor. Ficam no próprio Postgres por simplicidade. */
 export const image = pgTable(
   "image",
@@ -204,14 +246,22 @@ export const alternativeRelations = relations(alternative, ({ one }) => ({
 export const examRelations = relations(exam, ({ many }) => ({
   items: many(examQuestion),
   pages: many(examPage),
+  prints: many(examPrint),
+  results: many(examResult),
 }));
 
 export const examPageRelations = relations(examPage, ({ one }) => ({
   exam: one(exam, { fields: [examPage.examId], references: [exam.id] }),
 }));
 
-export const examPrintRelations = relations(examPrint, ({ one }) => ({
+export const examPrintRelations = relations(examPrint, ({ one, many }) => ({
   exam: one(exam, { fields: [examPrint.examId], references: [exam.id] }),
+  results: many(examResult),
+}));
+
+export const examResultRelations = relations(examResult, ({ one }) => ({
+  exam: one(exam, { fields: [examResult.examId], references: [exam.id] }),
+  print: one(examPrint, { fields: [examResult.printId], references: [examPrint.id] }),
 }));
 
 export const examQuestionRelations = relations(examQuestion, ({ one }) => ({
