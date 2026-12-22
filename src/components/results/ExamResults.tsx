@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { formatGrade, formatPoints } from "@/lib/exams/points";
 import type { ExamResultRow } from "@/lib/results/data";
+import { classFilterParam } from "@/lib/results/filter";
 import { BLANK, DOUBLE, letterOf, percent } from "@/lib/results/key";
 import { DeleteResultButton } from "./ResultsControls";
 
@@ -16,7 +18,14 @@ function answerText(a: string | null) {
 /** Seção "Resultados" da página da prova: uma linha por folha salva, com as respostas lidas. */
 export function ExamResults({ examId, rows }: { examId: string; rows: ExamResultRow[] }) {
   const average = rows.length ? rows.reduce((a, r) => a + (r.total ? r.correct / r.total : 0), 0) / rows.length : 0;
-  const classes = [...new Set(rows.map((r) => r.className))];
+  const averageGrade = rows.length ? rows.reduce((a, r) => a + r.grade, 0) / rows.length : 0;
+  const maxObjective = Math.max(0, ...rows.map((r) => r.maxObjective));
+  const discursive = Math.max(0, ...rows.map((r) => r.discursive));
+  const classes = [...new Set(rows.map((r) => r.className))].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b, "pt-BR")));
+  const report = (className?: string) => {
+    const param = className === undefined ? "" : classFilterParam({ kind: "turma", name: className });
+    return `/api/provas/${examId}/relatorio${param ? `?turma=${encodeURIComponent(param)}` : ""}`;
+  };
 
   return (
     <section id="resultados" className="scroll-mt-4">
@@ -30,8 +39,10 @@ export function ExamResults({ examId, rows }: { examId: string; rows: ExamResult
           </h2>
           {rows.length > 0 && (
             <p className="text-sm text-slate-500">
-              Média: {Math.round(average * 100)}% de acertos nas questões de múltipla escolha
+              Média: {Math.round(average * 100)}% de acertos nas questões de múltipla escolha · nota média das objetivas{" "}
+              {formatGrade(averageGrade)} de {formatPoints(maxObjective)}
               {classes.length > 1 ? ` · ${classes.length} turmas` : ""}.
+              {discursive > 0.004 && <> As discursivas valem {formatPoints(discursive)} e são corrigidas à mão.</>}
             </p>
           )}
         </div>
@@ -40,12 +51,37 @@ export function ExamResults({ examId, rows }: { examId: string; rows: ExamResult
             Corrigir folhas
           </Link>
           {rows.length > 0 && (
-            <a href={`/api/provas/${examId}/resultados`} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
-              Baixar CSV
-            </a>
+            <>
+              <a href={report()} className="rounded-md border border-indigo-300 bg-white px-3 py-1.5 text-sm text-indigo-800 hover:bg-indigo-50">
+                Relatório (PDF)
+              </a>
+              <a href={`/api/provas/${examId}/resultados`} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
+                Baixar CSV
+              </a>
+            </>
           )}
         </div>
       </div>
+      {rows.length > 0 && (
+        <p className="mb-3 text-xs text-slate-500">
+          O relatório traz notas, acerto por questão, alternativas escolhidas e as habilidades da BNCC das questões mais erradas; é
+          montado na hora e pode levar alguns segundos.
+          {classes.length > 1 && (
+            <>
+              {" "}Relatório de uma turma só:{" "}
+              {classes.map((c, i) => (
+                <span key={c || "sem-turma"}>
+                  {i > 0 && " · "}
+                  <a href={report(c)} className="text-indigo-700 hover:underline">
+                    {c || "sem turma"}
+                  </a>
+                </span>
+              ))}
+              .
+            </>
+          )}
+        </p>
+      )}
 
       {rows.length === 0 ? (
         <p className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
@@ -66,7 +102,7 @@ export function ExamResults({ examId, rows }: { examId: string; rows: ExamResult
                     <span className="font-mono sm:order-none">nº {two(r.callNumber)}</span>
                     <span className="text-slate-600">versão {r.versionLabel}</span>
                     <span>
-                      <strong>{r.correct}</strong> de {r.total} ({percent(r.correct, r.total)}%)
+                      <strong>{r.correct}</strong> de {r.total} ({percent(r.correct, r.total)}%) · nota <strong>{formatGrade(r.grade)}</strong>
                       {hand.length > 0 && <span className="ml-2 text-xs text-amber-700">ajustada à mão</span>}
                     </span>
                     <span className="text-xs text-slate-500">{dateTime.format(r.updatedAt)}</span>

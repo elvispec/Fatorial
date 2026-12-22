@@ -6,9 +6,11 @@ const nextConfig: NextConfig = {
 
   // O Chromium usado no Vercel (@sparticuz/chromium) carrega os binários da pasta "bin" por um
   // caminho calculado em tempo de execução, que o rastreamento de arquivos do Next não detecta.
-  // Sem isto, a função do PDF é publicada sem o navegador. Só a rota do PDF precisa dele.
+  // Sem isto, a função do PDF é publicada sem o navegador. Só as rotas que geram PDF (a prova e o
+  // relatório da prova) precisam dele.
   outputFileTracingIncludes: {
     "/api/provas/\\[id\\]/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/api/provas/\\[id\\]/relatorio": ["./node_modules/@sparticuz/chromium/bin/**"],
   },
   turbopack: {
     rules: {

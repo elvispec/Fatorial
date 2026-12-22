@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { formatGrade, formatPoints } from "@/lib/exams/points";
 import { classFilterLabel, classFilterParam, parseClassFilter } from "@/lib/results/filter";
 import { percent } from "@/lib/results/key";
 import { resultsOverview } from "@/lib/results/overview";
@@ -25,8 +26,9 @@ export default async function ResultadosPage({ searchParams }: PageProps<"/resul
       <div>
         <h1 className="text-2xl font-semibold">Resultados</h1>
         <p className="text-sm text-slate-500">
-          Todas as provas com folhas corrigidas; os acertos contam só as questões de múltipla escolha. Na página de cada prova
-          ficam as respostas de cada aluno, a planilha (CSV) e o ajuste do gabarito.
+          Todas as provas com folhas corrigidas; os acertos e a nota contam só as questões de múltipla escolha (as discursivas
+          são corrigidas à mão). Na página de cada prova ficam as respostas de cada aluno, a planilha (CSV), o relatório em PDF e
+          o ajuste do gabarito.
         </p>
       </div>
 
@@ -74,7 +76,9 @@ export default async function ResultadosPage({ searchParams }: PageProps<"/resul
           </p>
           <ul className="space-y-3">
             {exams.map((e) => {
-              const csv = `/api/provas/${e.examId}/resultados${param ? `?turma=${encodeURIComponent(param)}` : ""}`;
+              const query = param ? `?turma=${encodeURIComponent(param)}` : "";
+              const csv = `/api/provas/${e.examId}/resultados${query}`;
+              const report = `/api/provas/${e.examId}/relatorio${query}`;
               return (
                 <li key={e.examId} className="rounded-lg border border-slate-200 bg-white" data-testid="prova-resultados">
                   <div className="flex flex-wrap items-start justify-between gap-3 p-4">
@@ -83,7 +87,8 @@ export default async function ResultadosPage({ searchParams }: PageProps<"/resul
                         {e.title}
                       </Link>
                       <p className="text-sm text-slate-600">
-                        {sheetsText(e.sheets.length)} · média de {Math.round(e.average * 100)}% de acertos
+                        {sheetsText(e.sheets.length)} · média de {Math.round(e.average * 100)}% de acertos · nota média das
+                        objetivas {formatGrade(e.averageGrade)} de {formatPoints(e.maxObjective)}
                       </p>
                       <p className="text-xs text-slate-500">
                         Turmas: {e.classNames.map((c) => c || "sem turma").join(", ")} · última correção em{" "}
@@ -97,6 +102,13 @@ export default async function ResultadosPage({ searchParams }: PageProps<"/resul
                       >
                         Abrir prova
                       </Link>
+                      <a
+                        href={report}
+                        title="PDF com notas, acerto por questão, alternativas escolhidas e as questões mais erradas (leva alguns segundos)"
+                        className="rounded-md border border-indigo-300 bg-white px-3 py-1.5 text-sm text-indigo-800 hover:bg-indigo-50"
+                      >
+                        Relatório (PDF)
+                      </a>
                       <a href={csv} className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
                         Baixar CSV
                       </a>
@@ -114,6 +126,7 @@ export default async function ResultadosPage({ searchParams }: PageProps<"/resul
                             <th className="py-1 pr-4 font-medium">Nº</th>
                             <th className="py-1 pr-4 font-medium">Versão</th>
                             <th className="py-1 pr-4 font-medium">Acertos</th>
+                            <th className="py-1 pr-4 font-medium">Nota</th>
                             <th className="hidden py-1 pr-4 font-medium sm:table-cell">Corrigida em</th>
                           </tr>
                         </thead>
@@ -125,6 +138,10 @@ export default async function ResultadosPage({ searchParams }: PageProps<"/resul
                               <td className="py-1.5 pr-4">{s.versionLabel}</td>
                               <td className="py-1.5 pr-4">
                                 <strong>{s.correct}</strong> de {s.total} ({percent(s.correct, s.total)}%)
+                              </td>
+                              <td className="py-1.5 pr-4">
+                                <strong>{formatGrade(s.grade)}</strong>
+                                <span className="text-xs text-slate-500"> de {formatPoints(s.maxObjective)}</span>
                               </td>
                               <td className="hidden py-1.5 pr-4 text-xs text-slate-500 sm:table-cell">{dateTime.format(s.updatedAt)}</td>
                             </tr>

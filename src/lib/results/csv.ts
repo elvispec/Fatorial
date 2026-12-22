@@ -1,4 +1,5 @@
 /** Planilha (CSV) com os resultados de uma prova: abre no Excel e no Google Planilhas. */
+import { formatGrade, formatPoints } from "@/lib/exams/points";
 import type { ExamResultRow } from "./data";
 import { BLANK, DOUBLE, type AnswerValue } from "./key";
 
@@ -37,6 +38,8 @@ export function resultsCsv(rows: ExamResultRow[]): string {
     "Acertos",
     "Total",
     "Porcentagem",
+    "Nota das objetivas",
+    "Valor das objetivas",
     "Ajustes à mão",
     "Origem",
     "Corrigida em",
@@ -50,6 +53,8 @@ export function resultsCsv(rows: ExamResultRow[]): string {
     r.correct,
     r.total,
     percentText(r.correct, r.total),
+    formatGrade(r.grade),
+    formatPoints(r.maxObjective),
     adjustmentsText(r),
     r.source === "camera" ? "câmera" : "arquivo",
     dateTime.format(r.updatedAt),

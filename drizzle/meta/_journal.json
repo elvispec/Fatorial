@@ -36,6 +36,13 @@
       "when": 1797675624110,
       "tag": "0004_corrigir_provas",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797949577720,
+      "tag": "0005_valores_nota",
+      "breakpoints": true
     }
   ]
 }

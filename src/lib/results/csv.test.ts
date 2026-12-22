@@ -12,6 +12,9 @@ const row = (over: Partial<ExamResultRow>): ExamResultRow => ({
   correct: 33,
   total: 40,
   percent: 83,
+  grade: 8.3,
+  maxObjective: 10,
+  discursive: 0,
   answers: ["A", "", "*", null],
   outcomes: [],
   key: [],
@@ -26,9 +29,9 @@ test("uma linha por folha, separada por ponto e vírgula, com as respostas na nu
   const lines = resultsCsv([row({})]).split("\r\n");
   assert.equal(
     lines[0],
-    "Turma;Nº da chamada;Versão;Código da impressão;Acertos;Total;Porcentagem;Ajustes à mão;Origem;Corrigida em;Q1;Q2;Q3;Q4",
+    "Turma;Nº da chamada;Versão;Código da impressão;Acertos;Total;Porcentagem;Nota das objetivas;Valor das objetivas;Ajustes à mão;Origem;Corrigida em;Q1;Q2;Q3;Q4",
   );
-  assert.equal(lines[1], "9º A;7;B;K7Q2M9TB;33;40;82,5%;;arquivo;19/12/2026, 10:05;A;em branco;duas marcas;discursiva");
+  assert.equal(lines[1], "9º A;7;B;K7Q2M9TB;33;40;82,5%;8,3;10,0;;arquivo;19/12/2026, 10:05;A;em branco;duas marcas;discursiva");
   assert.equal(lines[2], "");
 });
 

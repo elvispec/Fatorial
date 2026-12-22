@@ -17,8 +17,14 @@ Já disponível:
   no próprio navegador, conferência do que foi lido (dúvidas destacadas, nº da chamada, turma opcional por lote),
   aviso de folha repetida, resultados na página da prova com CSV, e troca da resposta certa ou anulação de uma
   questão depois de imprimir, com recálculo.
-- **Resultados**: todas as provas com folhas corrigidas numa página só (média de acertos, alunos e CSV), com
+- **Resultados**: todas as provas com folhas corrigidas numa página só (média de acertos, nota, alunos e CSV), com
   filtro por turma; o CSV de cada prova também sai filtrado por turma.
+- **Valores e nota**: valor da prova (padrão 10) e, se o professor quiser, o valor de cada questão; questão sem
+  valor é automática e divide o que sobra. A nota calculada pelo site é a das questões de múltipla escolha; as
+  discursivas também têm valor, mas são corrigidas à mão.
+- **Relatório da prova em PDF** (de todas as turmas ou de uma): nota mínima, máxima, amplitude, média e desvio
+  padrão, histograma das notas, média por turma, acerto por questão, alternativa escolhida por questão, as três
+  questões mais erradas com as habilidades da BNCC, nota de cada aluno e o número de cada questão em cada versão.
 - **Como utilizar**: passo a passo do site (questões → prova → impressão → correção → resultados), aberto também
   para quem ainda não entrou.
 - **Minha conta**: alterar a senha (encerra a conta nos outros aparelhos) e recuperação de senha por link de
@@ -77,7 +83,7 @@ No Windows sem `openssl`, qualquer texto longo e aleatório (32+ caracteres) ser
 | `npm run build:deploy` | aplica migrações e faz o build (para o Vercel) |
 | `npm run typecheck` | checagem de tipos |
 | `npm run lint` | ESLint |
-| `npm test` | testes automáticos (sorteio, validação, leitura de folhas sintéticas, correção e CSV) |
+| `npm test` | testes automáticos (sorteio, validação, leitura de folhas sintéticas, correção, notas, relatório e CSV) |
 | `npm run db:generate` | gera migração depois de mudar `src/db/schema.ts` |
 | `npm run db:migrate` | aplica as migrações |
 | `npm run db:studio` | abre o Drizzle Studio para ver o banco |
@@ -97,7 +103,9 @@ src/
     (app)/resultados                  correções de todas as provas, com filtro por turma
     (app)/conta                       Minha conta: alterar senha e, para o administrador, gerar link de nova senha
     imprimir/provas/[id]              folha da prova e do gabarito (pré-visualização e base do PDF)
+    imprimir/provas/[id]/relatorio    relatório da prova (base do PDF do relatório; ?turma= como nos Resultados)
     api/provas/[id]/pdf               gera o PDF (prova ou ?tipo=gabarito)
+    api/provas/[id]/relatorio         gera o PDF do relatório da prova
     api/provas/[id]/resultados        resultados da prova em CSV
     api/auth/[...all]                 rotas do Better Auth
     api/imagens                       envio (POST) e leitura (GET) de imagens
@@ -106,6 +114,7 @@ src/
     questions/                        formulário, visualização e ações das questões
     correction/                       aba Corrigir provas: lista de folhas e tela de conferência
     results/                          seção Resultados e ajuste do gabarito (página da prova)
+    report/                           relatório da prova (tabelas e gráficos em SVG, sem biblioteca)
     guide/                            texto e desenhos (SVG) da página Como utilizar
     account/                          alterar senha e gerar link de nova senha
     layout/                           cabeçalho com o menu
@@ -114,13 +123,15 @@ src/
     rich-text/                        formato do conteúdo, limpeza no servidor e renderização
     questions/                        validação, consultas e Server Actions
     exams/                            provas: sorteio das versões (shuffle.ts), consultas e ações;
-                                      gabarito guardado de cada impressão (print-snapshot.ts, prints.ts)
+                                      gabarito guardado de cada impressão (print-snapshot.ts, prints.ts);
+                                      valores das questões (points.ts)
     answer-sheet/                     geometria da folha de respostas (layout.ts) e QR Code (qr.ts)
     omr/                              leitura das folhas: cantos, endireitar, bolinhas (roda no navegador);
                                       browser/ tem o worker, o PDF.js e a conversa com a página
     correction/                       estado de cada folha na conferência (funções puras)
-    results/                          resultados salvos, gabarito valendo (key.ts), ajustes, CSV e
+    results/                          resultados salvos, gabarito valendo (key.ts), nota, ajustes, CSV e
                                       visão geral de todas as provas (overview.ts)
+    report/                           contas do relatório (stats.ts, funções puras) e dados (data.ts)
     account/                          links de nova senha (administrador e e-mail) e mensagens de erro
     email/                            envio pelo Resend e texto dos e-mails
     pdf/                              abre o Chrome e imprime a página em PDF; fontes da prova (fonts.ts)
@@ -195,6 +206,19 @@ Os resultados (tabela `exam_result`) guardam turma, nº da chamada, versão, as 
 (`exam.key_adjustments`, por questão). Por isso trocar a resposta certa ou anular uma questão recalcula as
 folhas já corrigidas. Questão anulada vale acerto para todos e o total não muda.
 
+### Valores, nota e relatório
+
+A prova vale `exam.total_points` (padrão 10) e cada questão pode ter um valor em `exam_question.points`
+(vazio = automático; as automáticas dividem igualmente o que sobra; `src/lib/exams/points.ts`). Os valores só são
+salvos quando a soma fecha com o valor da prova. A nota de cada folha é a soma dos valores das questões de múltipla
+escolha certas (anulada conta para todos), arredondada a uma casa decimal; é calculada na hora, como os acertos, então
+mudar os valores recalcula as folhas já corrigidas. O CSV tem as colunas "Nota das objetivas" e "Valor das objetivas".
+
+O relatório (`api/provas/[id]/relatorio`) é gerado como o PDF da prova, a partir de `imprimir/provas/[id]/relatorio`.
+As questões seguem a ordem da montagem e as letras das alternativas são as do banco: a letra que o aluno marcou na
+sua versão é convertida pela ordem das alternativas guardada na impressão. Desvio padrão populacional; as três
+questões mais erradas excluem as anuladas, e um empate na 3ª posição inclui todas as empatadas.
+
 ### Recuperação de senha
 
 O link de nova senha vale por 1 hora e só funciona uma vez; criar a senha encerra a conta em todos os aparelhos
@@ -224,3 +248,6 @@ Depois de mudar variáveis no Vercel, é preciso publicar de novo (*Redeploy*) p
 - As versões são recalculadas a partir da prova atual: mudar questões ou alternativas depois de imprimir muda
   o gabarito em PDF. A folha de respostas já impressa continua ligada, pelo QR Code, ao gabarito da impressão.
 - Cada pré-visualização ou PDF com um gabarito novo guarda um registro em `exam_print` (os antigos não são apagados).
+- O relatório usa os valores atuais da prova. Folhas de uma impressão antiga, de antes de a prova mudar, entram com as
+  questões que estavam nelas; letras que não dá para converter para a ordem do banco ficam fora da tabela de
+  alternativas (o relatório avisa).
