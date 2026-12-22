@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { MAX_EXAM_QUESTIONS } from "./constants";
 import * as data from "./data";
-import { validateExamPage, validateExamSettings } from "./validation";
+import { planPoints, pointsProblem } from "./points";
+import { pointsInputSchema, validateExamPage, validateExamSettings } from "./validation";
 
 export type ExamSaveResult = { ok: false; errors: Record<string, string> } | { ok: true } | undefined;
 
@@ -89,4 +90,23 @@ export async function moveExamPageAction(examId: string, pageId: string, dir: -1
   const user = await requireUser();
   await data.moveExamPage(user.id, examId, pageId, dir === -1 ? -1 : 1);
   revalidatePath(`/provas/${examId}`);
+}
+
+export type SavePointsResult = { ok: true } | { ok: false; error: string };
+
+/** Valor da prova e valores das questões. A soma precisa fechar com o valor da prova. */
+export async function savePointsAction(examId: string, input: unknown): Promise<SavePointsResult> {
+  const user = await requireUser();
+  const parsed = pointsInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Valores inválidos." };
+  const e = await data.getExam(user.id, examId);
+  if (!e) return { ok: false, error: "Prova não encontrada." };
+  const custom: Record<string, number> = {};
+  for (const [id, v] of Object.entries(parsed.data.values)) if (v !== null) custom[id] = v;
+  const problem = pointsProblem(planPoints(e.questions.map((q) => q.id), parsed.data.total, custom));
+  if (problem) return { ok: false, error: problem };
+  await data.savePoints(user.id, examId, parsed.data.total, parsed.data.values);
+  revalidatePath(`/provas/${examId}`);
+  revalidatePath("/resultados");
+  return { ok: true };
 }

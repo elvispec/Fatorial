@@ -188,7 +188,7 @@ export function CorrectArt({ className }: ArtProps) {
 /** Etapa 5: tabela de notas, gráfico e a planilha CSV. */
 export function ResultsArt({ className }: ArtProps) {
   return (
-    <svg viewBox="0 0 220 140" className={className} role="img" aria-label="Esquema de uma tabela de notas com gráfico e planilha para baixar">
+    <svg viewBox="0 0 220 140" className={className} role="img" aria-label="Esquema de uma tabela de notas com gráfico, planilha e relatório para baixar">
       <rect x={10} y={10} width={120} height={120} rx={6} fill={PAPER} stroke={LINE} strokeWidth={1.2} />
       <g fontFamily="sans-serif" fontSize={7.5}>
         <text x={18} y={26} fill={INK} fontWeight={700}>Nº</text>
@@ -215,12 +215,15 @@ export function ResultsArt({ className }: ArtProps) {
         ))}
         <line x1={142} x2={206} y1={78} y2={78} stroke={LINE} />
       </g>
-      <g>
-        <rect x={150} y={92} width={52} height={30} rx={5} fill={OK} />
-        <text x={169} y={111} textAnchor="middle" fontSize={9} fontWeight={700} fill={PAPER} fontFamily="sans-serif">
+      <g fontSize={9} fontWeight={700} fontFamily="sans-serif" textAnchor="middle">
+        <rect x={144} y={92} width={30} height={30} rx={5} fill={OK} />
+        <text x={159} y={110} fill={PAPER}>
           CSV
         </text>
-        <path d="M191 100 v12 M186 107 l5 5 l5 -5" stroke={PAPER} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x={178} y={92} width={30} height={30} rx={5} fill={INK} />
+        <text x={193} y={110} fill={PAPER}>
+          PDF
+        </text>
       </g>
     </svg>
   );

@@ -92,3 +92,31 @@ export function scoreAnswers(key: EffectiveItem[], answers: AnswerValue[]) {
 
 /** Porcentagem arredondada para exibir (0 a 100). */
 export const percent = (correct: number, total: number) => (total ? Math.round((correct / total) * 100) : 0);
+
+export type SheetGrade = {
+  /** Nota das objetivas: soma dos valores das questões de múltipla escolha certas ou anuladas (1 casa decimal). */
+  grade: number;
+  /** Quanto valem as questões de múltipla escolha desta folha (nota máxima das objetivas). */
+  maxObjective: number;
+  /** Quanto valem as discursivas desta folha (corrigidas à mão, fora da nota calculada). */
+  discursive: number;
+};
+
+/** Nota da folha com os valores das questões (ver lib/exams/points). Anulada vale para todos. */
+export function gradeSheet(key: EffectiveItem[], outcomes: QuestionOutcome[], values: ReadonlyMap<string, number>): SheetGrade {
+  let grade = 0;
+  let maxObjective = 0;
+  let discursive = 0;
+  key.forEach((it, i) => {
+    const v = values.get(it.questionId) ?? 0;
+    if (it.alternatives === null) {
+      discursive += v;
+      return;
+    }
+    maxObjective += v;
+    if (outcomes[i] === "certa" || outcomes[i] === "anulada") grade += v;
+  });
+  // Valores automáticos são dízimas (10 ÷ 3): sem arredondar, 18 × 1/3 dá 5,999…; os valores têm até 2 casas.
+  const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  return { grade: Math.round((grade + Number.EPSILON) * 10) / 10, maxObjective: cents(maxObjective), discursive: cents(discursive) };
+}

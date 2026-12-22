@@ -44,10 +44,15 @@ export async function getExam(ownerId: string, id: string) {
   if (!row) return null;
   const { items, pages, ...rest } = row;
   // Só questões do próprio professor (defesa extra; a inclusão já confere isso).
-  const questions = items.map((i) => i.question).filter((q) => q.ownerId === ownerId);
+  const mine = items.filter((i) => i.question.ownerId === ownerId);
+  const questions = mine.map((i) => i.question);
+  /** Valores definidos pelo professor (as demais questões são automáticas; ver lib/exams/points). */
+  const customPoints: Record<string, number> = {};
+  for (const i of mine) if (i.points !== null) customPoints[i.questionId] = i.points;
   return {
     ...rest,
     questions,
+    customPoints,
     startPages: pages.filter((p) => p.placement === "inicio"),
     endPages: pages.filter((p) => p.placement === "fim"),
   };
@@ -172,6 +177,26 @@ export async function moveQuestion(ownerId: string, examId: string, questionId: 
     }
   });
   await touch(examId);
+  return true;
+}
+
+/**
+ * Grava o valor da prova e os valores definidos das questões (null = automática). Só aceita
+ * questões que estão na prova. Devolve false se a prova não é do professor.
+ */
+export async function savePoints(ownerId: string, examId: string, total: number, values: Record<string, number | null>) {
+  if (!(await ownsExam(ownerId, examId))) return false;
+  await db.transaction(async (tx) => {
+    await tx.update(exam).set({ totalPoints: total, updatedAt: new Date() }).where(eq(exam.id, examId));
+    const inExam = await tx.select({ questionId: examQuestion.questionId }).from(examQuestion).where(eq(examQuestion.examId, examId));
+    for (const { questionId } of inExam) {
+      const v = Object.hasOwn(values, questionId) ? values[questionId] : null;
+      await tx
+        .update(examQuestion)
+        .set({ points: v })
+        .where(and(eq(examQuestion.examId, examId), eq(examQuestion.questionId, questionId)));
+    }
+  });
   return true;
 }
 

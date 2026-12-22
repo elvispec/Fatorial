@@ -5,6 +5,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -114,6 +115,8 @@ export const exam = pgTable(
     seed: integer("seed").notNull(),
     /** Ajustes do gabarito depois da impressão (anular ou trocar a resposta certa), por questão. */
     keyAdjustments: jsonb("key_adjustments").$type<KeyAdjustments>().notNull().default({}),
+    /** Valor da prova (nota máxima), dividido entre as questões de múltipla escolha. */
+    totalPoints: numeric("total_points", { precision: 7, scale: 2, mode: "number" }).notNull().default(10),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -133,6 +136,8 @@ export const examQuestion = pgTable(
       .notNull()
       .references(() => question.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
+    /** Valor personalizado da questão na nota; null = automático (divide o que sobra do valor da prova). */
+    points: numeric("points", { precision: 7, scale: 2, mode: "number" }),
   },
   (t) => [primaryKey({ columns: [t.examId, t.questionId] }), index("exam_question_exam_idx").on(t.examId, t.position)],
 );

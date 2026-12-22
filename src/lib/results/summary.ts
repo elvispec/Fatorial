@@ -8,6 +8,11 @@ export function averageScore(sheets: Pick<ScoredSheet, "correct" | "total">[]): 
   return sheets.reduce((a, s) => a + (s.total ? s.correct / s.total : 0), 0) / sheets.length;
 }
 
+/** Média das notas (já arredondadas a 1 casa), como no relatório. */
+export function averageGrade(sheets: { grade: number }[]): number {
+  return sheets.length ? sheets.reduce((a, s) => a + s.grade, 0) / sheets.length : 0;
+}
+
 /** Turmas presentes, em ordem alfabética; "sem turma" (texto vazio) vai por último. */
 export function classNamesOf(sheets: Pick<ScoredSheet, "className">[]): string[] {
   const names = [...new Set(sheets.map((s) => s.className.trim()))];

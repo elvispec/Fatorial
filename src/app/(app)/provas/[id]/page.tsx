@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeleteExamButton, ReshuffleButton } from "@/components/exams/ExamActions";
 import { AddButton, ExtraPageButtons, MoveRemoveButtons } from "@/components/exams/ExamQuestionControls";
+import { ExamPointsPanel } from "@/components/exams/ExamPointsPanel";
 import { ExamSettingsForm } from "@/components/exams/ExamSettingsForm";
 import { QuestionMeta } from "@/components/questions/QuestionMeta";
 import { ExamResults } from "@/components/results/ExamResults";
@@ -10,10 +11,12 @@ import { KeyAdjustPanel } from "@/components/results/ResultsControls";
 import { answerSheetPlacement } from "@/lib/exams/answer-sheet";
 import { MAX_EXAM_QUESTIONS, MAX_EXTRA_PAGES } from "@/lib/exams/constants";
 import { examVersions, getExam, type ExtraPage } from "@/lib/exams/data";
+import { formatPoints, planPoints, pointsProblem } from "@/lib/exams/points";
 import { QUESTION_TYPES } from "@/lib/questions/constants";
 import { getFacets, listQuestions } from "@/lib/questions/data";
 import { adjustablePrints, describeAdjustments, listExamResults } from "@/lib/results/data";
 import { RichContent } from "@/lib/rich-text/render";
+import { docToPlainText } from "@/lib/rich-text/sanitize";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Prova" };
@@ -48,6 +51,17 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
   const versions = e.questions.length ? examVersions(e) : [];
   const hasMc = e.questions.some((q) => q.type === "multipla_escolha");
   const isFull = e.questions.length >= MAX_EXAM_QUESTIONS;
+  const pointsPlan = planPoints(
+    e.questions.map((q) => q.id),
+    e.totalPoints,
+    e.customPoints,
+  );
+  const pointsIssue = pointsProblem(pointsPlan);
+  const customCount = Object.keys(e.customPoints).length;
+  const excerpt = (q: (typeof e.questions)[number]) => {
+    const text = docToPlainText(q.statement).replace(/\s+/g, " ").trim();
+    return (text.length > 90 ? `${text.slice(0, 90)}…` : text) || "(sem texto: imagem ou fórmula)";
+  };
   const sheet = answerSheetPlacement(e);
   const sheetNote = sheet.at
     ? `Folha de respostas ${sheet.at === "inicio" ? "no início" : "no fim"} de cada versão, com QR Code e bolinhas para a correção automática${e.duplex ? "; verso em branco para impressão frente e verso" : ""}.`
@@ -117,7 +131,13 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
               <li key={q.id} className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
                 <span className="mt-0.5 w-6 shrink-0 text-right font-semibold text-slate-500">{i + 1}.</span>
                 <div className="min-w-0 flex-1">
-                  <div className="mb-1"><QuestionMeta q={q} /></div>
+                  <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <QuestionMeta q={q} />
+                    <span className="text-xs text-slate-500" data-testid="valor-na-lista">
+                      vale {formatPoints(pointsPlan.values.get(q.id) ?? 0)}
+                      {q.type === "discursiva" ? " (correção à mão)" : ""}
+                    </span>
+                  </div>
                   <div className="max-h-24 overflow-hidden text-sm">
                     <RichContent doc={q.statement} />
                   </div>
@@ -128,6 +148,39 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
           </ol>
         )}
       </section>
+
+      {e.questions.length > 0 && (
+        <section id="valores" className="scroll-mt-4">
+          <details className="rounded-lg border border-slate-200 bg-white" open={pointsIssue !== null}>
+            <summary className="cursor-pointer px-4 py-3 text-lg font-semibold">
+              Valores e nota{" "}
+              <span className="text-sm font-normal text-slate-500">
+                (a prova vale {formatPoints(e.totalPoints)} ·{" "}
+                {customCount === 0
+                  ? "valores automáticos"
+                  : customCount === 1
+                    ? "1 questão com valor definido"
+                    : `${customCount} questões com valor definido`}
+                )
+              </span>
+              {pointsIssue && <span className="text-sm font-normal text-red-700"> · os valores não fecham com o valor da prova</span>}
+            </summary>
+            <div className="space-y-3 border-t border-slate-100 p-4">
+              <p className="text-sm text-slate-600">
+                A nota que o site calcula é a soma dos valores das questões de múltipla escolha que o aluno acertou (questão anulada
+                conta para todos). As discursivas também recebem valor, mas são corrigidas à mão: os Resultados e o relatório mostram
+                quanto elas valem. Mudar os valores recalcula as notas das folhas já corrigidas.
+              </p>
+              <ExamPointsPanel
+                examId={e.id}
+                total={e.totalPoints}
+                custom={e.customPoints}
+                questions={e.questions.map((q, i) => ({ id: q.id, number: i + 1, discursive: q.type === "discursiva", excerpt: excerpt(q) }))}
+              />
+            </div>
+          </details>
+        </section>
+      )}
 
       <section id="paginas">
         <h2 className="mb-1 text-lg font-semibold">

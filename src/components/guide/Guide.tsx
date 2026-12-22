@@ -59,6 +59,11 @@ const STEPS: Step[] = [
       <>Alternativas com <strong>posição fixa</strong> (por exemplo, “todas as anteriores”) não mudam de lugar.</>,
       <><strong>Páginas extras</strong> servem para capa, instruções ou folha de rascunho, no início ou no fim.</>,
       <>
+        Em <strong>Valores e nota</strong>, defina quanto a prova vale (padrão 10) e, se quiser, o valor de cada questão. Questão
+        sem valor é automática: as automáticas dividem igualmente o que sobra. As discursivas também recebem valor, mas são
+        corrigidas à mão.
+      </>,
+      <>
         <strong>Pré-visualizar</strong> mostra a prova antes de baixar; <strong>Sortear de novo</strong> refaz o embaralhamento
         (e muda o gabarito).
       </>,
@@ -106,11 +111,14 @@ const STEPS: Step[] = [
   {
     n: 5,
     title: "Ver resultados",
-    short: "Notas e planilha CSV",
+    short: "Notas, planilha e relatório",
     tab: { href: "/resultados", label: "Resultados" },
     Art: ResultsArt,
     items: [
-      <>A aba <strong>Resultados</strong> reúne todas as provas corrigidas, com média, turmas e a lista de alunos; dá para filtrar por turma.</>,
+      <>
+        A aba <strong>Resultados</strong> reúne todas as provas corrigidas, com média, nota, turmas e a lista de alunos; dá para
+        filtrar por turma.
+      </>,
       <>
         Na página de cada prova, a seção <strong>Resultados</strong> mostra a resposta de cada aluno em cada questão, e{" "}
         <strong>Baixar CSV</strong> gera a planilha (abre no Excel e no Google Planilhas).
@@ -119,7 +127,19 @@ const STEPS: Step[] = [
         Errou o gabarito? Em <strong>Ajustar gabarito depois de imprimir</strong>, troque a letra certa ou anule a questão
         (anulada conta como acerto para todos). As notas são recalculadas na hora, e dá para desfazer.
       </>,
-      <>Só as questões de múltipla escolha entram nos acertos; as discursivas são corrigidas à mão.</>,
+      <>
+        <strong>Relatório (PDF)</strong>, nos Resultados e na página da prova, resume a prova (da turma escolhida ou de todas):
+        nota mínima, máxima, amplitude, média e desvio padrão, o acerto de cada questão, quanto cada alternativa foi escolhida e
+        as habilidades da BNCC das três questões mais erradas.
+      </>,
+      <>
+        No relatório, as questões seguem a ordem da montagem da prova e as letras das alternativas são as do banco (as versões
+        embaralham as alternativas). No fim, uma tabela mostra o número de cada questão em cada versão.
+      </>,
+      <>
+        Só as questões de múltipla escolha entram nos acertos e na nota calculada pelo site (a nota das objetivas); as
+        discursivas são corrigidas à mão.
+      </>,
     ],
   },
 ];

@@ -3,10 +3,12 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { exam, examPrint, examResult } from "@/db/schema";
 import { examVersions, getExam, type ExamWithQuestions } from "@/lib/exams/data";
+import { planPoints } from "@/lib/exams/points";
 import type { PrintSnapshot } from "@/lib/exams/print-snapshot";
 import { docToPlainText } from "@/lib/rich-text/sanitize";
 import {
   effectiveKey,
+  gradeSheet,
   indexOfLetter,
   percent,
   scoreAnswers,
@@ -213,6 +215,11 @@ export type ExamResultRow = {
   correct: number;
   total: number;
   percent: number;
+  /** Nota das objetivas (1 casa decimal), com os valores das questões. */
+  grade: number;
+  /** Nota máxima das objetivas e valor das discursivas (corrigidas à mão) nesta folha. */
+  maxObjective: number;
+  discursive: number;
   answers: AnswerValue[];
   outcomes: QuestionOutcome[];
   key: EffectiveItem[];
@@ -262,7 +269,15 @@ export function keyResolver(
   };
 }
 
-/** Resultados de uma prova (já carregada e conferida), com os acertos calculados agora. */
+/** Valores das questões de uma folha: todas as questões da versão dividem o valor da prova. */
+export const sheetValues = (key: EffectiveItem[], total: number, custom: Record<string, number>) =>
+  planPoints(
+    key.map((k) => k.questionId),
+    total,
+    custom,
+  ).values;
+
+/** Resultados de uma prova (já carregada e conferida), com os acertos e a nota calculados agora. */
 export async function listExamResults(e: ExamWithQuestions): Promise<ExamResultRow[]> {
   const rows = await db
     .select({
@@ -286,6 +301,7 @@ export async function listExamResults(e: ExamWithQuestions): Promise<ExamResultR
   return rows.map((r) => {
     const key = keyOf(r.printId, r.versionLabel);
     const score = scoreAnswers(key, r.answers);
+    const grade = gradeSheet(key, score.outcomes, sheetValues(key, e.totalPoints, e.customPoints));
     return {
       id: r.id,
       className: r.className,
@@ -295,6 +311,7 @@ export async function listExamResults(e: ExamWithQuestions): Promise<ExamResultR
       correct: score.correct,
       total: score.total,
       percent: percent(score.correct, score.total),
+      ...grade,
       answers: r.answers,
       outcomes: score.outcomes,
       key,

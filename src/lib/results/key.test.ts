@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { effectiveKey, percent, scoreAnswers, type PrintedItem } from "./key";
+import { effectiveKey, gradeSheet, percent, scoreAnswers, type PrintedItem } from "./key";
 
 // Versão com 3 questões: q1 (certa B, ordem original [2,0,1]), discursiva, q3 (certa A, impressão antiga sem ordem).
 const items: PrintedItem[] = [
@@ -64,4 +64,24 @@ test("porcentagem arredondada", () => {
   assert.equal(percent(13, 18), 72);
   assert.equal(percent(0, 0), 0);
   assert.equal(percent(18, 18), 100);
+});
+
+test("nota das objetivas: soma os valores das certas e anuladas; discursivas ficam à parte", () => {
+  const key = [
+    { number: 1, questionId: "a", alternatives: 4, correct: 0, annulled: false, changed: false, unmapped: false },
+    { number: 2, questionId: "b", alternatives: 4, correct: 1, annulled: true, changed: false, unmapped: false },
+    { number: 3, questionId: "c", alternatives: null, correct: null, annulled: false, changed: false, unmapped: false },
+    { number: 4, questionId: "d", alternatives: 4, correct: 2, annulled: false, changed: false, unmapped: false },
+  ];
+  const values = new Map([["a", 2.5], ["b", 2.5], ["c", 2.5], ["d", 2.5]]);
+  const g = gradeSheet(key, ["certa", "anulada", null, "errada"], values);
+  assert.deepEqual(g, { grade: 5, maxObjective: 7.5, discursive: 2.5 });
+  const thirds = new Map([["a", 10 / 3], ["b", 10 / 3], ["d", 10 / 3]]);
+  assert.equal(gradeSheet(key, ["certa", "anulada", null, "errada"], thirds).grade, 6.7);
+  // 18 objetivas automáticas de 6 ÷ 18: a soma fecha em 6, não em 5,999…
+  const many = Array.from({ length: 18 }, (_, i) => ({ number: i + 1, questionId: `q${i}`, alternatives: 4, correct: 0, annulled: false, changed: false, unmapped: false }));
+  const sixth = new Map(many.map((k) => [k.questionId, 6 / 18]));
+  const all = gradeSheet(many, many.map(() => "certa" as const), sixth);
+  assert.equal(all.maxObjective, 6);
+  assert.equal(all.grade, 6);
 });

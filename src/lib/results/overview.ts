@@ -1,12 +1,12 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { exam, examResult } from "@/db/schema";
+import { exam, examQuestion, examResult } from "@/db/schema";
 import { getExam } from "@/lib/exams/data";
-import { hasMissingOrder, keyResolver, loadPrints } from "./data";
+import { hasMissingOrder, keyResolver, loadPrints, sheetValues } from "./data";
 import { matchesClass, type ClassFilter } from "./filter";
-import { scoreAnswers } from "./key";
-import { averageScore, classNamesOf, lastCorrection } from "./summary";
+import { gradeSheet, scoreAnswers } from "./key";
+import { averageGrade, averageScore, classNamesOf, lastCorrection } from "./summary";
 
 export type OverviewSheet = {
   id: string;
@@ -15,6 +15,9 @@ export type OverviewSheet = {
   versionLabel: string;
   correct: number;
   total: number;
+  /** Nota das objetivas e quanto elas valem nesta folha. */
+  grade: number;
+  maxObjective: number;
   updatedAt: Date;
 };
 
@@ -26,6 +29,9 @@ export type OverviewExam = {
   classNames: string[];
   /** Média das porcentagens de acerto (0 a 1). */
   average: number;
+  /** Média das notas das objetivas e o maior valor das objetivas entre as folhas. */
+  averageGrade: number;
+  maxObjective: number;
   lastCorrection: Date;
 };
 
@@ -46,6 +52,7 @@ export async function resultsOverview(ownerId: string, filter: ClassFilter): Pro
       examId: exam.id,
       title: exam.title,
       keyAdjustments: exam.keyAdjustments,
+      totalPoints: exam.totalPoints,
       className: examResult.className,
       callNumber: examResult.callNumber,
       versionLabel: examResult.versionLabel,
@@ -61,6 +68,19 @@ export async function resultsOverview(ownerId: string, filter: ClassFilter): Pro
   const allClassNames = classNamesOf(rows);
   const shown = rows.filter((r) => matchesClass(filter, r.className));
   const prints = await loadPrints(shown.map((r) => r.printId));
+  const examIds = [...new Set(shown.map((r) => r.examId))];
+  const customRows = examIds.length
+    ? await db
+        .select({ examId: examQuestion.examId, questionId: examQuestion.questionId, points: examQuestion.points })
+        .from(examQuestion)
+        .where(and(inArray(examQuestion.examId, examIds), isNotNull(examQuestion.points)))
+    : [];
+  const customByExam = new Map<string, Record<string, number>>();
+  for (const c of customRows) {
+    const m = customByExam.get(c.examId) ?? {};
+    if (c.points !== null) m[c.questionId] = c.points;
+    customByExam.set(c.examId, m);
+  }
 
   const byExam = new Map<string, typeof shown>();
   for (const r of shown) {
@@ -79,8 +99,11 @@ export async function resultsOverview(ownerId: string, filter: ClassFilter): Pro
         return p ? hasMissingOrder(p.snapshot) : false;
       });
     const keyOf = keyResolver(prints, adjustments, needsExam ? await getExam(ownerId, examId) : null);
+    const custom = customByExam.get(examId) ?? {};
     const sheets = list.map((r) => {
-      const score = scoreAnswers(keyOf(r.printId, r.versionLabel), r.answers);
+      const key = keyOf(r.printId, r.versionLabel);
+      const score = scoreAnswers(key, r.answers);
+      const { grade, maxObjective } = gradeSheet(key, score.outcomes, sheetValues(key, r.totalPoints, custom));
       return {
         id: r.id,
         className: r.className,
@@ -88,6 +111,8 @@ export async function resultsOverview(ownerId: string, filter: ClassFilter): Pro
         versionLabel: r.versionLabel,
         correct: score.correct,
         total: score.total,
+        grade,
+        maxObjective,
         updatedAt: r.updatedAt,
       };
     });
@@ -97,6 +122,8 @@ export async function resultsOverview(ownerId: string, filter: ClassFilter): Pro
       sheets,
       classNames: classNamesOf(sheets),
       average: averageScore(sheets),
+      averageGrade: averageGrade(sheets),
+      maxObjective: Math.max(0, ...sheets.map((s) => s.maxObjective)),
       lastCorrection: lastCorrection(sheets) ?? new Date(0),
     });
   }

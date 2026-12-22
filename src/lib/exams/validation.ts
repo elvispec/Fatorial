@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isDocEmpty, sanitizeDoc } from "@/lib/rich-text/sanitize";
+import { MAX_POINTS } from "./points";
 import {
   ANSWER_SHEET_MODES,
   FONT_FAMILIES,
@@ -81,3 +82,23 @@ export function validateExamPage(raw: unknown) {
   if (!isPagePlacement(placement) || Object.keys(errors).length) return { ok: false as const, errors };
   return { ok: true as const, data: { placement, content } };
 }
+
+const twoDecimals = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+
+/** Valor da prova e valores definidos das questões (null = automática), como a tela envia. */
+export const pointsInputSchema = z.object({
+  total: z
+    .number({ error: "Valor da prova inválido." })
+    .gt(0, "O valor da prova precisa ser maior que zero.")
+    .max(MAX_POINTS, `O valor da prova pode ser no máximo ${MAX_POINTS}.`)
+    .refine(twoDecimals, "Use no máximo 2 casas decimais."),
+  values: z.record(
+    z.uuid(),
+    z
+      .number({ error: "Valor inválido." })
+      .min(0, "O valor não pode ser negativo.")
+      .max(MAX_POINTS, `Cada questão pode valer no máximo ${MAX_POINTS}.`)
+      .refine(twoDecimals, "Use no máximo 2 casas decimais.")
+      .nullable(),
+  ),
+});
