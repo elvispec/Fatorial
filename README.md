@@ -17,6 +17,13 @@ Já disponível:
   no próprio navegador, conferência do que foi lido (dúvidas destacadas, nº da chamada, turma opcional por lote),
   aviso de folha repetida, resultados na página da prova com CSV, e troca da resposta certa ou anulação de uma
   questão depois de imprimir, com recálculo.
+- **Resultados**: todas as provas com folhas corrigidas numa página só (média de acertos, alunos e CSV), com
+  filtro por turma; o CSV de cada prova também sai filtrado por turma.
+- **Como utilizar**: passo a passo do site (questões → prova → impressão → correção → resultados), aberto também
+  para quem ainda não entrou.
+- **Minha conta**: alterar a senha (encerra a conta nos outros aparelhos) e recuperação de senha por link de
+  1 hora e uso único, enviado por e-mail ([Resend](https://resend.com)) ou gerado pelo administrador enquanto o
+  envio de e-mails não estiver configurado.
 
 ## Tecnologias
 
@@ -53,6 +60,10 @@ No Windows sem `openssl`, qualquer texto longo e aleatório (32+ caracteres) ser
    - `DATABASE_URL`: a connection string do Neon
    - `BETTER_AUTH_SECRET`: um texto aleatório longo
    - `BETTER_AUTH_URL`: o endereço do site no Vercel (ex.: `https://fatorial.vercel.app`)
+   - `ADMIN_EMAILS` (opcional): e-mail(s) de quem administra o site, separados por vírgula; essas contas veem
+     "Gerar link de nova senha" em **Minha conta**
+   - `RESEND_API_KEY` e `EMAIL_FROM` (opcionais): ligam o envio do link de nova senha por e-mail. Veja
+     [Recuperação de senha](#recuperação-de-senha)
 4. Em **Settings → Build and Deployment**, troque o *Build Command* para `npm run build:deploy`
    (aplica as migrações do banco antes de cada build).
 5. Faça o deploy.
@@ -77,9 +88,14 @@ No Windows sem `openssl`, qualquer texto longo e aleatório (32+ caracteres) ser
 src/
   app/
     (auth)/entrar, (auth)/cadastrar   telas de login e cadastro
+    (auth)/esqueci-senha              pedido do link de nova senha (ou aviso para pedir ao administrador)
+    (auth)/redefinir-senha            criação da nova senha a partir do link
+    como-utilizar                     guia de uso (com ou sem login)
     (app)/questoes/                   lista, nova, [id] (visualização) e [id]/editar
     (app)/provas/                     lista, nova, [id] (montagem da prova) e [id]/paginas (páginas extras)
     (app)/corrigir                    aba "Corrigir provas" (envio, leitura e conferência das folhas)
+    (app)/resultados                  correções de todas as provas, com filtro por turma
+    (app)/conta                       Minha conta: alterar senha e, para o administrador, gerar link de nova senha
     imprimir/provas/[id]              folha da prova e do gabarito (pré-visualização e base do PDF)
     api/provas/[id]/pdf               gera o PDF (prova ou ?tipo=gabarito)
     api/provas/[id]/resultados        resultados da prova em CSV
@@ -90,6 +106,9 @@ src/
     questions/                        formulário, visualização e ações das questões
     correction/                       aba Corrigir provas: lista de folhas e tela de conferência
     results/                          seção Resultados e ajuste do gabarito (página da prova)
+    guide/                            texto e desenhos (SVG) da página Como utilizar
+    account/                          alterar senha e gerar link de nova senha
+    layout/                           cabeçalho com o menu
   db/                                 esquema do banco (auth-schema.ts é gerado pelo Better Auth)
   lib/
     rich-text/                        formato do conteúdo, limpeza no servidor e renderização
@@ -100,7 +119,10 @@ src/
     omr/                              leitura das folhas: cantos, endireitar, bolinhas (roda no navegador);
                                       browser/ tem o worker, o PDF.js e a conversa com a página
     correction/                       estado de cada folha na conferência (funções puras)
-    results/                          resultados salvos, gabarito valendo (key.ts), ajustes e CSV
+    results/                          resultados salvos, gabarito valendo (key.ts), ajustes, CSV e
+                                      visão geral de todas as provas (overview.ts)
+    account/                          links de nova senha (administrador e e-mail) e mensagens de erro
+    email/                            envio pelo Resend e texto dos e-mails
     pdf/                              abre o Chrome e imprime a página em PDF; fontes da prova (fonts.ts)
   proxy.ts                            redireciona para /entrar quem não está logado
 drizzle/                              migrações SQL
@@ -173,6 +195,21 @@ Os resultados (tabela `exam_result`) guardam turma, nº da chamada, versão, as 
 (`exam.key_adjustments`, por questão). Por isso trocar a resposta certa ou anular uma questão recalcula as
 folhas já corrigidas. Questão anulada vale acerto para todos e o total não muda.
 
+### Recuperação de senha
+
+O link de nova senha vale por 1 hora e só funciona uma vez; criar a senha encerra a conta em todos os aparelhos
+e invalida os outros links da mesma conta. Há dois caminhos:
+
+- **Por e-mail** (precisa de domínio próprio verificado no [Resend](https://resend.com)): com `RESEND_API_KEY`
+  e `EMAIL_FROM` (ex.: `Fatorial <nao-responda@seudominio.com.br>`) no Vercel, "Esqueci minha senha" envia o
+  link. A tela dá a mesma resposta exista ou não a conta, e cada conta recebe no máximo 3 e-mails a cada
+  15 minutos. Sem domínio verificado, o Resend só entrega no e-mail do dono da conta do Resend.
+- **Pelo administrador**: as contas listadas em `ADMIN_EMAILS` geram o link de um colega em **Minha conta** e o
+  enviam por conta própria (WhatsApp, e-mail). Sem `RESEND_API_KEY`/`EMAIL_FROM`, "Esqueci minha senha" só
+  orienta a pedir o link ao administrador.
+
+Depois de mudar variáveis no Vercel, é preciso publicar de novo (*Redeploy*) para valerem.
+
 ## Limitações conhecidas
 
 - Correção: por enquanto só por arquivo (a câmera ao vivo vem na parte 2). A taxa de acerto da leitura ainda não
@@ -181,9 +218,9 @@ folhas já corrigidas. Questão anulada vale acerto para todos e o total não mu
 
 - Imagens ficam no próprio Postgres (até 4 MB cada). Imagens removidas de uma questão continuam guardadas.
 - A habilidade da BNCC é conferida só pelo formato do código (ex.: `EF09MA06`, `EM13MAT101`), não pela lista oficial.
-- Não há confirmação de e-mail nem recuperação de senha (exigem um serviço de envio de e-mails).
+- Não há confirmação de e-mail no cadastro. A recuperação de senha por e-mail depende do Resend com domínio
+  próprio; sem ele, o administrador gera o link (e, se esquecer a própria senha, precisa de outro administrador).
 - Qualquer pessoa com o endereço do site consegue criar uma conta.
 - As versões são recalculadas a partir da prova atual: mudar questões ou alternativas depois de imprimir muda
   o gabarito em PDF. A folha de respostas já impressa continua ligada, pelo QR Code, ao gabarito da impressão.
 - Cada pré-visualização ou PDF com um gabarito novo guarda um registro em `exam_print` (os antigos não são apagados).
-- Ainda não há leitura das folhas (correção pela câmera ou por arquivo): é a próxima etapa.
