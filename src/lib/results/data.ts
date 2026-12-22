@@ -19,14 +19,14 @@ import type { SheetResultInput } from "./validation";
 
 /** Todas as funções recebem o id do professor e só mexem nas provas dele. */
 
-const hasMissingOrder = (s: PrintSnapshot) => s.versions.some((v) => v.items.some((it) => it.alternatives !== null && !it.order));
+export const hasMissingOrder = (s: PrintSnapshot) => s.versions.some((v) => v.items.some((it) => it.alternatives !== null && !it.order));
 
 /**
  * Impressões feitas antes de 19/12/2026 não guardam a ordem das alternativas. Refaz o sorteio com
  * a prova atual e aproveita a ordem só onde a questão e o número de alternativas continuam iguais
  * (o embaralhamento depende só da semente, da questão e da quantidade de alternativas).
  */
-function withOrders(snapshot: PrintSnapshot, e: ExamWithQuestions | null): PrintSnapshot {
+export function withOrders(snapshot: PrintSnapshot, e: ExamWithQuestions | null): PrintSnapshot {
   if (!e || !e.questions.length || !hasMissingOrder(snapshot)) return snapshot;
   const recomputed = examVersions(e);
   return {
@@ -222,6 +222,46 @@ export type ExamResultRow = {
   updatedAt: Date;
 };
 
+/** Código e gabarito congelado de cada impressão, buscados uma vez só (o gabarito pode ser grande). */
+export async function loadPrints(printIds: string[]): Promise<Map<string, { code: string; snapshot: PrintSnapshot }>> {
+  const ids = [...new Set(printIds)];
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: examPrint.id, code: examPrint.code, snapshot: examPrint.snapshot })
+    .from(examPrint)
+    .where(inArray(examPrint.id, ids));
+  return new Map(rows.map((r) => [r.id, { code: r.code, snapshot: r.snapshot }]));
+}
+
+/**
+ * Gabarito efetivo (impresso + ajustes) por impressão e versão, com cache. `exam` só é usado para
+ * recuperar a ordem das alternativas de impressões antigas quando há ajustes.
+ */
+export function keyResolver(
+  prints: Map<string, { code: string; snapshot: PrintSnapshot }>,
+  adjustments: KeyAdjustments,
+  e: ExamWithQuestions | null,
+) {
+  const hasAdjustments = Object.keys(adjustments).length > 0;
+  const snapshots = new Map<string, PrintSnapshot>();
+  const keys = new Map<string, EffectiveItem[]>();
+  return (printId: string, versionLabel: string): EffectiveItem[] => {
+    const cacheKey = `${printId}|${versionLabel}`;
+    const cached = keys.get(cacheKey);
+    if (cached) return cached;
+    let snapshot = snapshots.get(printId);
+    if (!snapshot) {
+      const original = prints.get(printId)?.snapshot ?? { versions: [] };
+      snapshot = hasAdjustments ? withOrders(original, e) : original;
+      snapshots.set(printId, snapshot);
+    }
+    const items = snapshot.versions.find((v) => v.label === versionLabel)?.items ?? [];
+    const key = effectiveKey(items, adjustments);
+    keys.set(cacheKey, key);
+    return key;
+  };
+}
+
 /** Resultados de uma prova (já carregada e conferida), com os acertos calculados agora. */
 export async function listExamResults(e: ExamWithQuestions): Promise<ExamResultRow[]> {
   const rows = await db
@@ -235,39 +275,23 @@ export async function listExamResults(e: ExamWithQuestions): Promise<ExamResultR
       callNumberAdjusted: examResult.callNumberAdjusted,
       source: examResult.source,
       updatedAt: examResult.updatedAt,
-      printId: examPrint.id,
-      code: examPrint.code,
-      snapshot: examPrint.snapshot,
+      printId: examResult.printId,
     })
     .from(examResult)
-    .innerJoin(examPrint, eq(examPrint.id, examResult.printId))
     .where(eq(examResult.examId, e.id))
     .orderBy(asc(examResult.className), asc(examResult.callNumber));
 
-  const adjustments = e.keyAdjustments;
-  const hasAdjustments = Object.keys(adjustments).length > 0;
-  const keys = new Map<string, EffectiveItem[]>();
-  const snapshots = new Map<string, PrintSnapshot>();
+  const prints = await loadPrints(rows.map((r) => r.printId));
+  const keyOf = keyResolver(prints, e.keyAdjustments, e);
   return rows.map((r) => {
-    let snapshot = snapshots.get(r.printId);
-    if (!snapshot) {
-      snapshot = hasAdjustments ? withOrders(r.snapshot, e) : r.snapshot;
-      snapshots.set(r.printId, snapshot);
-    }
-    const cacheKey = `${r.printId}|${r.versionLabel}`;
-    let key = keys.get(cacheKey);
-    if (!key) {
-      const items = snapshot.versions.find((v) => v.label === r.versionLabel)?.items ?? [];
-      key = effectiveKey(items, adjustments);
-      keys.set(cacheKey, key);
-    }
+    const key = keyOf(r.printId, r.versionLabel);
     const score = scoreAnswers(key, r.answers);
     return {
       id: r.id,
       className: r.className,
       callNumber: r.callNumber,
       versionLabel: r.versionLabel,
-      code: r.code,
+      code: prints.get(r.printId)?.code ?? "",
       correct: score.correct,
       total: score.total,
       percent: percent(score.correct, score.total),

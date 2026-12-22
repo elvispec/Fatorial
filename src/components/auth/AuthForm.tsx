@@ -76,6 +76,13 @@ export function AuthForm({ mode }: { mode: "entrar" | "cadastrar" }) {
           className={inputCls}
         />
         {mode === "cadastrar" && <p className="mt-1 text-xs text-slate-500">Mínimo de 8 caracteres.</p>}
+        {mode === "entrar" && (
+          <p className="mt-1 text-right text-xs">
+            <Link href="/esqueci-senha" className="text-indigo-700 hover:underline">
+              Esqueci minha senha
+            </Link>
+          </p>
+        )}
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button type="submit" disabled={pending} className="w-full rounded-md bg-indigo-600 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
