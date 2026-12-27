@@ -110,3 +110,23 @@ export async function savePointsAction(examId: string, input: unknown): Promise<
   revalidatePath("/resultados");
   return { ok: true };
 }
+
+/** Duplica a prova e abre a cópia (com o aviso para conferir título, turma e data). */
+export async function duplicateExamAction(examId: string) {
+  const user = await requireUser();
+  const copyId = await data.duplicateExam(user.id, examId);
+  if (!copyId) redirect("/provas");
+  revalidatePath("/provas");
+  redirect(`/provas/${copyId}?copia=1`);
+}
+
+/** "Editar só nesta prova": cria a cópia da questão, põe na prova e abre a edição dela. */
+export async function forkExamQuestionAction(examId: string, questionId: string) {
+  const user = await requireUser();
+  if (!data.isUuid(examId)) redirect("/provas");
+  const copyId = await data.forkExamQuestion(user.id, examId, questionId);
+  if (!copyId) redirect(`/provas/${examId}`);
+  revalidatePath(`/provas/${examId}`);
+  revalidatePath("/questoes");
+  redirect(`/questoes/${copyId}/editar?prova=${examId}`);
+}

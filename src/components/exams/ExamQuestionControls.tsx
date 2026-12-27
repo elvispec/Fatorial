@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import {
   addQuestionsAction,
   deleteExamPageAction,
+  forkExamQuestionAction,
   moveExamPageAction,
   moveQuestionAction,
   removeQuestionAction,
@@ -95,5 +96,71 @@ export function ExtraPageButtons({ examId, pageId, isFirst, isLast }: { examId: 
         Remover
       </button>
     </div>
+  );
+}
+
+/**
+ * Editar uma questão da prova. Se ela está só nesta prova, abre a edição direto. Se está em outras
+ * provas também, oferece "Editar só nesta prova" (cria uma cópia da questão para esta prova, com
+ * confirmação) ou editar a questão do banco, que muda em todas.
+ */
+export function EditQuestionLinks({
+  examId,
+  questionId,
+  usage,
+  hasResults,
+}: {
+  examId: string;
+  questionId: string;
+  /** Em quantas provas do professor a questão está (inclui esta). */
+  usage: number;
+  /** A prova já tem folhas corrigidas. */
+  hasResults: boolean;
+}) {
+  const [pending, start] = useTransition();
+  const [confirming, setConfirming] = useState(false);
+  const editHref = `/questoes/${questionId}/editar?prova=${examId}`;
+  const link = "rounded px-1.5 py-0.5 text-xs text-indigo-700 hover:bg-indigo-50";
+  if (usage <= 1)
+    return (
+      <span className="flex flex-wrap items-center gap-1" data-testid="editar-questao">
+        <Link href={editHref} className={link}>
+          Editar
+        </Link>
+      </span>
+    );
+  if (confirming)
+    return (
+      <span className="flex flex-wrap items-center gap-2 rounded-md bg-indigo-50 px-2 py-1 text-xs text-indigo-950" data-testid="editar-questao">
+        <span>
+          Cria uma cópia desta questão no banco e coloca a cópia nesta prova, no mesmo lugar e com o mesmo valor. As outras
+          provas continuam com a original.
+          {hasResults && " As folhas já corrigidas continuam com a questão antiga (no relatório, ela aparece com *)."}
+        </span>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => start(() => forkExamQuestionAction(examId, questionId))}
+          className="rounded bg-indigo-600 px-2 py-1 font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+        >
+          {pending ? "Criando…" : "Criar cópia e editar"}
+        </button>
+        <button type="button" onClick={() => setConfirming(false)} className="rounded px-2 py-1 hover:bg-indigo-100">
+          Não
+        </button>
+      </span>
+    );
+  return (
+    <span className="flex flex-wrap items-center gap-1" data-testid="editar-questao">
+      <button type="button" onClick={() => setConfirming(true)} className={link}>
+        Editar só nesta prova
+      </button>
+      <span className="text-xs text-slate-300" aria-hidden>
+        |
+      </span>
+      <Link href={editHref} className={link}>
+        Editar em todas ({usage} provas)
+      </Link>
+    </span>
   );
 }

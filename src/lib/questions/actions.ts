@@ -2,14 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { examHasQuestion } from "@/lib/exams/data";
 import { requireUser } from "@/lib/session";
 import * as data from "./data";
 import { validateQuestion, type FieldErrors } from "./validation";
 
 export type SaveResult = { ok: false; errors: FieldErrors } | undefined;
 
-/** Cria (id = null) ou atualiza uma questão. Em caso de sucesso, redireciona para a questão. */
-export async function saveQuestion(id: string | null, input: unknown): Promise<SaveResult> {
+/**
+ * Cria (id = null) ou atualiza uma questão. Em caso de sucesso, redireciona para a questão, ou de
+ * volta para a prova quando a edição foi aberta da página dela (`returnExamId`).
+ */
+export async function saveQuestion(id: string | null, input: unknown, returnExamId: string | null = null): Promise<SaveResult> {
   const user = await requireUser();
   const result = validateQuestion(input);
   if (!result.ok) return { ok: false, errors: result.errors };
@@ -22,6 +26,10 @@ export async function saveQuestion(id: string | null, input: unknown): Promise<S
     targetId = await data.createQuestion(user.id, result.data);
   }
   revalidatePath("/questoes");
+  if (id && returnExamId && (await examHasQuestion(user.id, returnExamId, id))) {
+    revalidatePath(`/provas/${returnExamId}`);
+    redirect(`/provas/${returnExamId}#questao-${id}`);
+  }
   redirect(`/questoes/${targetId}`);
 }
 

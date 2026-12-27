@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DeleteExamButton, ReshuffleButton } from "@/components/exams/ExamActions";
-import { AddButton, ExtraPageButtons, MoveRemoveButtons } from "@/components/exams/ExamQuestionControls";
+import { DeleteExamButton, DuplicateExamButton, ReshuffleButton } from "@/components/exams/ExamActions";
+import { AddButton, EditQuestionLinks, ExtraPageButtons, MoveRemoveButtons } from "@/components/exams/ExamQuestionControls";
 import { ExamPointsPanel } from "@/components/exams/ExamPointsPanel";
 import { ExamSettingsForm } from "@/components/exams/ExamSettingsForm";
 import { QuestionMeta } from "@/components/questions/QuestionMeta";
@@ -10,7 +10,7 @@ import { ExamResults } from "@/components/results/ExamResults";
 import { KeyAdjustPanel } from "@/components/results/ResultsControls";
 import { answerSheetPlacement } from "@/lib/exams/answer-sheet";
 import { MAX_EXAM_QUESTIONS, MAX_EXTRA_PAGES } from "@/lib/exams/constants";
-import { examVersions, getExam, type ExtraPage } from "@/lib/exams/data";
+import { examVersions, getExam, questionUsage, type ExtraPage } from "@/lib/exams/data";
 import { formatPoints, planPoints, pointsProblem } from "@/lib/exams/points";
 import { QUESTION_TYPES } from "@/lib/questions/constants";
 import { getFacets, listQuestions } from "@/lib/questions/data";
@@ -39,12 +39,17 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
     topic: one(sp.assunto),
     page: Number(one(sp.pagina)) || 1,
   };
-  const [bank, facets, results, prints] = await Promise.all([
+  const [bank, facets, results, prints, usage] = await Promise.all([
     listQuestions(user.id, filters),
     getFacets(user.id),
     listExamResults(e),
     adjustablePrints(e),
+    questionUsage(
+      user.id,
+      e.questions.map((q) => q.id),
+    ),
   ]);
+  const justCopied = one(sp.copia) === "1";
   const adjustments = describeAdjustments(e);
   const inExam = new Set(e.questions.map((q) => q.id));
   const available = bank.rows.filter((q) => !inExam.has(q.id));
@@ -85,9 +90,26 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
         <Link href="/provas" className="text-sm text-slate-600 hover:underline">← Provas</Link>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-2xl font-semibold">{e.title}</h1>
-          <DeleteExamButton examId={e.id} />
+          <div className="flex flex-wrap items-center gap-2">
+            <DuplicateExamButton examId={e.id} />
+            <DeleteExamButton examId={e.id} />
+          </div>
         </div>
       </div>
+
+      {justCopied && (
+        <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950" data-testid="aviso-copia">
+          <p className="font-semibold">Cópia criada.</p>
+          <p className="mt-1">
+            Confira o título, a turma e a data (que ficou em branco) em{" "}
+            <a href="#configuracao" className="font-medium underline">
+              Dados e configuração
+            </a>
+            . A cópia tem as mesmas questões, valores e páginas extras, com um sorteio novo das versões. Impressões, folhas
+            corrigidas e ajustes de gabarito ficaram só na prova original.
+          </p>
+        </div>
+      )}
 
       <section className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
         <span className="mr-2 text-sm font-semibold text-indigo-900">Gerar arquivos</span>
@@ -114,7 +136,7 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
 
       {results.length > 0 && <ExamResults examId={e.id} rows={results} />}
 
-      <section>
+      <section id="questoes" className="scroll-mt-4">
         <h2 className="mb-3 text-lg font-semibold">
           Questões da prova{" "}
           <span className="text-sm font-normal text-slate-500">
@@ -128,7 +150,7 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
         ) : (
           <ol className="space-y-2">
             {e.questions.map((q, i) => (
-              <li key={q.id} className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
+              <li key={q.id} id={`questao-${q.id}`} className="flex scroll-mt-4 items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
                 <span className="mt-0.5 w-6 shrink-0 text-right font-semibold text-slate-500">{i + 1}.</span>
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -140,6 +162,9 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
                   </div>
                   <div className="max-h-24 overflow-hidden text-sm">
                     <RichContent doc={q.statement} />
+                  </div>
+                  <div className="mt-1 -ml-1.5">
+                    <EditQuestionLinks examId={e.id} questionId={q.id} usage={usage.get(q.id) ?? 1} hasResults={results.length > 0} />
                   </div>
                 </div>
                 <MoveRemoveButtons examId={e.id} questionId={q.id} isFirst={i === 0} isLast={i === e.questions.length - 1} />
@@ -338,7 +363,7 @@ export default async function ProvaPage({ params, searchParams }: PageProps<"/pr
         )}
       </section>
 
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
+      <section id="configuracao" className="scroll-mt-4 rounded-lg border border-slate-200 bg-white p-5">
         <h2 className="mb-4 text-lg font-semibold">Dados e configuração</h2>
         <ExamSettingsForm
           examId={e.id}

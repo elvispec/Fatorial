@@ -67,6 +67,14 @@ const STEPS: Step[] = [
         <strong>Pré-visualizar</strong> mostra a prova antes de baixar; <strong>Sortear de novo</strong> refaz o embaralhamento
         (e muda o gabarito).
       </>,
+      <>
+        Para reaproveitar uma prova, use <strong>Duplicar</strong> (na página da prova ou na lista de Provas): a cópia leva as
+        questões, os valores, as páginas extras e a configuração, com a data em branco e um sorteio novo das versões.
+      </>,
+      <>
+        As provas usam as questões do banco: editar uma questão muda todas as provas que a usam. Para mudar só em uma prova, use{" "}
+        <strong>Editar só nesta prova</strong>, que cria uma cópia da questão para ela.
+      </>,
     ],
   },
   {
