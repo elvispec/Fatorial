@@ -12,7 +12,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "build:deploy": "node scripts/copy-vendor.mjs && drizzle-kit migrate && next build",
-    "test": "tsx --tsconfig tsconfig.json --test src/**/*.test.ts"
+    "test": "tsx --tsconfig tsconfig.json --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@fontsource/arimo": "^5.3.1",

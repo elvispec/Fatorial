@@ -1,39 +1,28 @@
 import Link from "next/link";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import type { CurrentUser } from "@/lib/session";
+import { AccountLink, MainNav } from "./NavLinks";
 
-/** Abas do menu principal, na ordem do fluxo de uso. */
-export const NAV_ITEMS = [
-  { href: "/questoes", label: "Banco de questões" },
-  { href: "/provas", label: "Provas" },
-  { href: "/corrigir", label: "Corrigir provas" },
-  { href: "/resultados", label: "Resultados" },
-  { href: "/como-utilizar", label: "Como utilizar" },
-] as const;
-
-/** Cabeçalho das páginas com login: menu, link para "Minha conta" e "Sair". */
+/**
+ * Cabeçalho das páginas com login. Em telas largas: logo, abas e conta numa linha; em telas menores,
+ * as abas descem para uma segunda linha (no celular, uma linha que desliza para o lado).
+ */
 export function AppHeader({ user }: { user: CurrentUser }) {
   return (
     <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <Link href="/questoes" className="text-xl font-bold tracking-tight text-indigo-700">
-            Fatorial
-          </Link>
-          <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {NAV_ITEMS.map((item) => (
-              <Link key={item.href} href={item.href} className="font-medium text-slate-700 hover:text-indigo-700">
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-        <div className="flex items-center gap-1 text-sm text-slate-600">
-          <span className="hidden pr-2 sm:inline">{user.name}</span>
-          <Link href="/conta" className="rounded-md px-3 py-1.5 hover:bg-slate-100">
-            Minha conta
-          </Link>
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-8 gap-y-1 px-4 pt-3 pb-1 lg:flex-nowrap lg:pb-3">
+        <Link href="/questoes" className="order-1 text-xl font-bold tracking-tight text-indigo-700">
+          Fatorial
+        </Link>
+        <div className="order-2 flex items-center gap-1 text-sm text-slate-600 lg:order-3">
+          <span className="hidden max-w-36 truncate pr-1 sm:inline" title={user.name}>
+            {user.name}
+          </span>
+          <AccountLink />
           <SignOutButton />
+        </div>
+        <div className="order-3 w-full lg:order-2 lg:mr-auto lg:w-auto">
+          <MainNav />
         </div>
       </div>
     </header>

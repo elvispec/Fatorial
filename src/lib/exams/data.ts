@@ -2,8 +2,10 @@ import "server-only";
 import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { alternative, exam, examPage, examQuestion, question } from "@/db/schema";
+import { deleteQuestion, duplicateQuestion } from "@/lib/questions/data";
 import type { RichDoc } from "@/lib/rich-text/types";
 import { MAX_EXAM_QUESTIONS, MAX_EXTRA_PAGES, newSeed, type PagePlacement } from "./constants";
+import { COPIED_EXAM_FIELDS, copyTitle, pick } from "./copy";
 import { buildVersions } from "./shuffle";
 import type { ExamSettings } from "./validation";
 
@@ -26,7 +28,7 @@ export async function listExams(ownerId: string) {
     .orderBy(desc(exam.updatedAt));
 }
 
-const isUuid = (id: string) => /^[0-9a-f-]{36}$/.test(id);
+export const isUuid = (id: string) => /^[0-9a-f-]{36}$/.test(id);
 
 /** Prova com as questões na ordem escolhida (e as alternativas na ordem original). */
 export async function getExam(ownerId: string, id: string) {
@@ -94,6 +96,94 @@ export async function reshuffleExam(ownerId: string, id: string) {
     .where(and(eq(exam.id, id), eq(exam.ownerId, ownerId)))
     .returning({ id: exam.id });
   return res.length > 0;
+}
+
+/**
+ * Duplica a prova (ver lib/exams/copy.ts): questões na mesma ordem e com os mesmos valores, páginas
+ * extras e configuração; data em branco e sorteio novo. Impressões, folhas corrigidas e ajustes do
+ * gabarito ficam só na original. Devolve o id da cópia (null se a prova não é do professor).
+ */
+export async function duplicateExam(ownerId: string, examId: string): Promise<string | null> {
+  if (!isUuid(examId)) return null;
+  return db.transaction(async (tx) => {
+    const [src] = await tx
+      .select()
+      .from(exam)
+      .where(and(eq(exam.id, examId), eq(exam.ownerId, ownerId)));
+    if (!src) return null;
+    const [copy] = await tx
+      .insert(exam)
+      .values({ ...pick(src, COPIED_EXAM_FIELDS), title: copyTitle(src.title), examDate: null, seed: newSeed() })
+      .returning({ id: exam.id });
+    const items = await tx
+      .select({ questionId: examQuestion.questionId, position: examQuestion.position, points: examQuestion.points })
+      .from(examQuestion)
+      .innerJoin(question, eq(question.id, examQuestion.questionId))
+      .where(and(eq(examQuestion.examId, src.id), eq(question.ownerId, ownerId)));
+    if (items.length) await tx.insert(examQuestion).values(items.map((i) => ({ ...i, examId: copy.id })));
+    const pages = await tx
+      .select({ placement: examPage.placement, position: examPage.position, content: examPage.content })
+      .from(examPage)
+      .where(eq(examPage.examId, src.id));
+    if (pages.length) await tx.insert(examPage).values(pages.map((p) => ({ ...p, examId: copy.id })));
+    return copy.id;
+  });
+}
+
+/**
+ * "Editar só nesta prova": cria uma cópia da questão no banco e põe a cópia no lugar dela nesta
+ * prova (mesma posição e valor). As outras provas continuam com a original. Devolve o id da cópia.
+ */
+export async function forkExamQuestion(ownerId: string, examId: string, questionId: string): Promise<string | null> {
+  if (!isUuid(questionId) || !(await ownsExam(ownerId, examId)) || !(await examHasQuestion(ownerId, examId, questionId))) return null;
+  const copyId = await duplicateQuestion(ownerId, questionId);
+  if (!copyId) return null;
+  const moved = await db
+    .update(examQuestion)
+    .set({ questionId: copyId })
+    .where(and(eq(examQuestion.examId, examId), eq(examQuestion.questionId, questionId)))
+    .returning({ questionId: examQuestion.questionId });
+  if (!moved.length) {
+    // A questão saiu da prova enquanto isso: não deixa a cópia sobrando no banco.
+    await deleteQuestion(ownerId, copyId);
+    return null;
+  }
+  await touch(examId);
+  return copyId;
+}
+
+/** A questão está nesta prova do professor? */
+export async function examHasQuestion(ownerId: string, examId: string, questionId: string) {
+  if (!isUuid(examId) || !isUuid(questionId)) return false;
+  const [row] = await db
+    .select({ id: exam.id })
+    .from(examQuestion)
+    .innerJoin(exam, eq(exam.id, examQuestion.examId))
+    .where(and(eq(examQuestion.examId, examId), eq(examQuestion.questionId, questionId), eq(exam.ownerId, ownerId)));
+  return !!row;
+}
+
+/** Provas do professor que usam a questão, mais recentes primeiro (aviso no editor de questões). */
+export async function examsUsingQuestion(ownerId: string, questionId: string) {
+  if (!isUuid(questionId)) return [];
+  return db
+    .select({ id: exam.id, title: exam.title })
+    .from(examQuestion)
+    .innerJoin(exam, eq(exam.id, examQuestion.examId))
+    .where(and(eq(examQuestion.questionId, questionId), eq(exam.ownerId, ownerId)))
+    .orderBy(desc(exam.updatedAt));
+}
+
+/** Em quantas provas do professor cada questão aparece. */
+export async function questionUsage(ownerId: string, questionIds: string[]): Promise<Map<string, number>> {
+  if (!questionIds.length) return new Map();
+  const rows = await db
+    .select({ questionId: examQuestion.questionId, n: count() })
+    .from(examQuestion)
+    .innerJoin(exam, eq(exam.id, examQuestion.examId))
+    .where(and(inArray(examQuestion.questionId, questionIds), eq(exam.ownerId, ownerId)))
+    .groupBy(examQuestion.questionId);
+  return new Map(rows.map((r) => [r.questionId, r.n]));
 }
 
 export async function deleteExam(ownerId: string, id: string) {

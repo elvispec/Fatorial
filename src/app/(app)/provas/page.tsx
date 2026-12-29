@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DuplicateExamButton } from "@/components/exams/ExamActions";
 import { listExams } from "@/lib/exams/data";
 import { requireUser } from "@/lib/session";
 
@@ -28,8 +29,8 @@ export default async function ProvasPage() {
       ) : (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {exams.map((e) => (
-            <li key={e.id}>
-              <Link href={`/provas/${e.id}`} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-slate-50">
+            <li key={e.id} className="flex items-center gap-2 pr-2 hover:bg-slate-50" data-testid="prova-lista">
+              <Link href={`/provas/${e.id}`} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
                 <div>
                   <p className="font-medium">{e.title}</p>
                   <p className="text-sm text-slate-500">
@@ -41,6 +42,7 @@ export default async function ProvasPage() {
                   {e.versionCount === 1 ? "1 versão" : `${e.versionCount} versões`}
                 </p>
               </Link>
+              <DuplicateExamButton examId={e.id} compact />
             </li>
           ))}
         </ul>

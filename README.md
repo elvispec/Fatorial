@@ -7,7 +7,9 @@ Já disponível:
 - **Banco de questões**: login por e-mail e senha, banco privado por professor, questões de múltipla escolha
   e discursivas, editor de texto com fórmulas LaTeX e imagens, busca e filtros.
 - **Provas**: escolha de questões do banco, ordem, até 20 versões (A a T) com embaralhamento de questões e
-  alternativas, PDF unificado gerado no servidor (1 ou 2 colunas) e gabarito em PDF.
+  alternativas, PDF unificado gerado no servidor (1 ou 2 colunas) e gabarito em PDF. **Duplicar** cria uma cópia
+  (questões, valores, páginas extras e configuração; data em branco e sorteio novo), e **Editar só nesta prova** troca
+  uma questão por uma cópia dela, sem mexer nas outras provas.
 - **Formatação do PDF**: fonte (Arial ou Times New Roman) e tamanho (9 a 13 pt) por prova, cabeçalho completo,
   só com o título ou sem cabeçalho, e páginas extras no início ou no fim (texto de apoio, imagens, glossário).
 - **Folha de respostas**: no início ou no fim de cada versão (ou sem folha), com QR Code, número da chamada e
@@ -117,12 +119,12 @@ src/
     report/                           relatório da prova (tabelas e gráficos em SVG, sem biblioteca)
     guide/                            texto e desenhos (SVG) da página Como utilizar
     account/                          alterar senha e gerar link de nova senha
-    layout/                           cabeçalho com o menu
+    layout/                           cabeçalho com o menu (abas em lib/nav.ts; aba atual em NavLinks.tsx)
   db/                                 esquema do banco (auth-schema.ts é gerado pelo Better Auth)
   lib/
     rich-text/                        formato do conteúdo, limpeza no servidor e renderização
     questions/                        validação, consultas e Server Actions
-    exams/                            provas: sorteio das versões (shuffle.ts), consultas e ações;
+    exams/                            provas: sorteio das versões (shuffle.ts), consultas e ações; cópia (copy.ts);
                                       gabarito guardado de cada impressão (print-snapshot.ts, prints.ts);
                                       valores das questões (points.ts)
     answer-sheet/                     geometria da folha de respostas (layout.ts) e QR Code (qr.ts)

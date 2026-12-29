@@ -37,10 +37,13 @@ export function QuestionForm({
   questionId,
   initial,
   facets,
+  returnExamId = null,
 }: {
   questionId: string | null;
   initial: QuestionFormValues;
   facets: Facets;
+  /** Edição aberta da página de uma prova: depois de salvar, volta para ela. */
+  returnExamId?: string | null;
 }) {
   const [type, setType] = useState<QuestionType>(initial.type);
   const [statement, setStatement] = useState<RichDoc>(initial.statement);
@@ -91,7 +94,7 @@ export function QuestionForm({
       bnccSkills: splitList(bncc.replace(/\s+/g, ",")),
     };
     startTransition(async () => {
-      const res = await saveQuestion(questionId, payload);
+      const res = await saveQuestion(questionId, payload, returnExamId);
       if (res && !res.ok) {
         setErrors(res.errors);
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -291,7 +294,10 @@ export function QuestionForm({
       </section>
 
       <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
-        <Link href={questionId ? `/questoes/${questionId}` : "/questoes"} className="rounded-md px-4 py-2 text-sm hover:bg-slate-100">
+        <Link
+          href={returnExamId && questionId ? `/provas/${returnExamId}#questao-${questionId}` : questionId ? `/questoes/${questionId}` : "/questoes"}
+          className="rounded-md px-4 py-2 text-sm hover:bg-slate-100"
+        >
           Cancelar
         </Link>
         <button type="submit" disabled={pending} className="rounded-md bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">

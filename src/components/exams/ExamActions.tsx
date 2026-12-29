@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { deleteExamAction, reshuffleAction } from "@/lib/exams/actions";
+import { deleteExamAction, duplicateExamAction, reshuffleAction } from "@/lib/exams/actions";
 
 export function ReshuffleButton({ examId }: { examId: string }) {
   const [pending, start] = useTransition();
@@ -44,6 +44,26 @@ export function DeleteExamButton({ examId }: { examId: string }) {
   return (
     <button type="button" onClick={() => setConfirming(true)} className="rounded-md px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">
       Excluir prova
+    </button>
+  );
+}
+
+/** Duplica a prova e abre a cópia. `compact`: versão menor, para a lista de provas. */
+export function DuplicateExamButton({ examId, compact = false }: { examId: string; compact?: boolean }) {
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => start(() => duplicateExamAction(examId))}
+      title="Cria uma cópia com as mesmas questões, valores, páginas extras e configuração (a data fica em branco)"
+      className={
+        compact
+          ? "shrink-0 rounded-md px-3 py-1.5 text-sm text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
+          : "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+      }
+    >
+      {pending ? "Duplicando…" : "Duplicar"}
     </button>
   );
 }
